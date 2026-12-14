@@ -2,6 +2,26 @@
 /* BillPay review UI. Vanilla JS, no external requests (strict CSP). */
 
 const STATES = ["ACTIVE", "LAPSED", "NOT_DUE", "INSUFFICIENT_DATA", "IMMATURE"];
+const FIELD_LABELS = {
+  company_id: "ID compañía", retention_state: "Estado", billpay_share_3m: "Share BillPay 3m",
+  not_auto_matched_share_3m: "Sin auto-match 3m", contribution_3m_mxn: "Contribución 3m · MXN",
+  acquisition_channel: "Canal", offer_code: "Oferta", employee_band: "Tamaño", finance_team_size: "Equipo fin.",
+  erp_type: "ERP", source: "Fuente", companies: "Compañías", complete: "Completa", partial: "Parcial",
+  disconnected: "Desconectada", period_from: "Desde", period_to: "Hasta", name: "Archivo", rows: "Filas",
+  arm: "Grupo", activated_at: "Alta", payments_first_30d: "Pagos · 30 días", single_share_first_30d: "Share pago individual",
+  contact: "Contacto CS", adopted: "Adoptó UUID", outcome: "Retención 60d", updated_at: "Actualizado",
+  payments: "Pagos", confidence: "Confianza", suggested: "Propuesta", decision: "Decisión",
+  decision_reason: "Motivo de decisión", payment_id: "ID de pago", created_at: "Fecha", amount: "Monto",
+  origin: "Origen", provider: "Proveedor", main_provider: "Proveedor principal", link_status: "Conciliación",
+  current_link: "Liga actual", kind: "Tipo", reason: "Motivo", reviewed_by: "Revisó", reviewed_at: "Fecha de revisión",
+  unlinked_q1: "Sin ligar · Q1", unlinked_q2: "Sin ligar · Q2", unlinked_count_q2: "Pagos sin ligar · Q2",
+  est_minutes_month: "Minutos manuales / mes", bulk_per_file_q1: "Pagos / archivo · Q1", bulk_per_file_q2: "Pagos / archivo · Q2",
+  open_suggestions_high: "Sugerencias alta confianza", risk_flags: "Señales de riesgo", suggested_action: "Siguiente acción",
+  settled: "Liquidados", rejected: "Rechazados", settled_mxn: "Liquidado · MXN", origin_mix: "Origen de pagos",
+  provider_mix: "Mezcla de proveedor", credit_funded_pct: "Financiado · %", not_auto_matched_pct: "Sin auto-match · %",
+  obligations_due: "Obligaciones vencidas", due_paid_pct: "Pagado por vencimiento · %", contribution_mxn: "Contribución · MXN",
+  support_contacts: "Contactos de soporte", matching_minutes: "Minutos de conciliación", month: "Mes",
+};
 const STATE_COLOR = {
   ACTIVE: "var(--series-1)", LAPSED: "var(--series-2)", NOT_DUE: "var(--series-3)",
   INSUFFICIENT_DATA: "var(--series-4)", IMMATURE: "var(--series-5)",
@@ -11,20 +31,26 @@ const INTERVIEWS = {
   "CMP-10076": "E05", "CMP-10088": "E06", "CMP-10048": "E07", "CMP-10818": "E08",
   "CMP-10062": "E09", "CMP-10392": "E10", "CMP-10701": "E11", "CMP-10019": "E12",
 };
+const STATE_NAMES = { ACTIVE: "Activa", LAPSED: "Perdida real", NOT_DUE: "Sin vencimientos", INSUFFICIENT_DATA: "Cobertura insuficiente", IMMATURE: "Reciente" };
 
 let DS = "default";
+let LANG = document.documentElement.getAttribute("lang") === "en" ? "en" : "es";
+let CURRENT_CID = null;
 const cache = {};
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmtInt = (n) => (n == null || n === "" ? "–" : Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 }));
 const fmtMXN = (n) => (n == null || n === "" ? "–" : "MXN " + Number(n).toLocaleString("en-US", { maximumFractionDigits: 0 }));
+const fmtSignedMXN = (n) => (n == null || n === "" ? "–" : (Number(n) < 0 ? "−" : "+") + fmtMXN(Math.abs(Number(n))));
 const fmtPct = (n, d = 0) => (n == null || n === "" ? "–" : (Number(n) * 100).toFixed(d) + "%");
 
 async function api(path) {
-  const key = DS + path;
+  const key = DS + "|" + LANG + "|" + path;
   if (cache[key]) return cache[key];
-  const sep = path.includes("?") ? "&" : "?";
-  const res = await fetch(path + (DS === "default" ? "" : sep + "ds=" + DS));
+  const params = [];
+  if (DS !== "default") params.push("ds=" + encodeURIComponent(DS));
+  if (LANG === "en") params.push("lang=en");
+  const res = await fetch(path + (params.length ? (path.includes("?") ? "&" : "?") + params.join("&") : ""));
   const body = await res.json().catch(() => ({ error: "bad response" }));
   if (!res.ok) throw new Error(body.error || res.statusText);
   cache[key] = body;
@@ -56,13 +82,14 @@ function hideTip() { tip.hidden = true; }
 
 /* ---------- generic renderers ---------- */
 function table(rows, cols, opts = {}) {
-  if (!rows || !rows.length) return '<p class="muted">Nothing to show.</p>';
+  if (!rows || !rows.length) return '<p class="muted">Sin datos para mostrar.</p>';
   cols = cols || Object.keys(rows[0]).filter((k) => typeof rows[0][k] !== "object" || rows[0][k] === null);
-  const head = cols.map((c) => `<th class="${opts.num && opts.num.includes(c) ? "num" : ""}">${esc(c)}</th>`).join("");
+  const head = cols.map((c) => `<th class="${opts.num && opts.num.includes(c) ? "num" : ""}">${esc(FIELD_LABELS[c] || c)}</th>`).join("");
   const body = rows.map((r, i) => {
     const tds = cols.map((c) => {
       const v = opts.format && opts.format[c] ? opts.format[c](r[c], r) : esc(r[c]);
-      return `<td class="${opts.num && opts.num.includes(c) ? "num" : ""}">${v}</td>`;
+      const cls = [opts.num && opts.num.includes(c) ? "num" : "", opts.cellClass && opts.cellClass[c] ? opts.cellClass[c] : ""].join(" ").trim();
+      return `<td class="${cls}">${v}</td>`;
     }).join("");
     return `<tr data-i="${i}" class="${opts.rowClass || ""}">${tds}</tr>`;
   }).join("");
@@ -73,27 +100,80 @@ function kv(obj) {
     .map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("") + "</div>";
 }
 function stateCell(s) {
-  return `<span class="state">${svgDot(STATE_COLOR[s] || "var(--text-secondary)")}${esc(s)}</span>`;
+  const stateName = STATE_NAMES[s] || s;
+  return `<span class="state">${svgDot(STATE_COLOR[s] || "var(--text-secondary)")}${esc(stateName)}</span>`;
 }
 
 /* ---------- overview ---------- */
 async function renderOverview() {
-  const s = await api("/api/summary");
-  const n = s.companies;
-  const st = s.states;
-  const mature = n - (st.IMMATURE || 0);
-  const tiles = [
-    ["Companies", fmtInt(n), "activated Jan 2025 – Jun 2026"],
-    ["Mature (activated before 8 Jan 2026)", fmtInt(mature), ""],
-    ["ACTIVE", fmtInt(st.ACTIVE), fmtPct(st.ACTIVE / mature) + " of mature"],
-    ["LAPSED (real loss)", fmtInt(st.LAPSED), fmtPct(st.LAPSED / mature) + " of mature"],
-    ["NOT_DUE + INSUFFICIENT_DATA", fmtInt((st.NOT_DUE || 0) + (st.INSUFFICIENT_DATA || 0)), "not losses: nothing due, or Clara blind"],
-  ];
-  $("#tiles").innerHTML = tiles.map(([l, v, sub]) => `<div class="tile"><div class="label">${esc(l)}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("");
-  stateBar(st, n);
-  if (s.warnings && s.warnings.length) notice("Data warnings: " + s.warnings.join(" · "));
-  api("/api/retention").then(renderCurve).catch((e) => { $("#curve").innerHTML = `<p class="muted">${esc(e.message)}</p>`; });
-  api("/api/findings").then(renderFindings).catch((e) => { $("#findings").innerHTML = `<p class="muted">${esc(e.message)}</p>`; });
+  const [story, summary] = await Promise.all([api("/api/story"), api("/api/summary")]);
+  $("#portfolio-title").textContent = `Las ${fmtInt(summary.companies)} compañías`;
+  $("#hero-rate").textContent = fmtPct(story.lapsed_rate, 1);
+  $("#hero-title").textContent = `${fmtInt(story.truly_lapsed)} de ${fmtInt(story.matured)} compañías maduras dejaron de pagar por BillPay.`;
+  $("#hero-lead").textContent = `El tablero marcaba ${fmtInt(story.inactive_30d)} como inactivas. La regla del caso recupera a quienes siguen activas, no tenían vencimientos o perdieron cobertura.`;
+  $("#hero-facts").innerHTML = `<div><strong>${fmtInt(story.matured)}</strong><span>maduras</span></div><div><strong>${fmtInt(story.inactive_30d)}</strong><span>sin pago en 30 días</span></div><div><strong>${fmtInt(story.truly_lapsed)}</strong><span>pérdida real</span></div>`;
+  $("#story-panel-title").innerHTML = `${fmtInt(story.inactive_30d)} parecen perdidas.<br>Solo ${fmtInt(story.truly_lapsed)} lo están.`;
+  renderInactivity(story);
+  stateBar(story.states, story.states.ACTIVE + story.states.LAPSED + story.states.NOT_DUE + story.states.INSUFFICIENT_DATA + story.states.IMMATURE);
+  const [curve, findings] = await Promise.all([api("/api/retention"), api("/api/findings")]);
+  renderCurve(curve);
+  renderFindings(findings);
+  await renderDecision();
+  if (summary.warnings && summary.warnings.length) notice("Advertencias de datos: " + summary.warnings.join(" · "));
+}
+
+async function renderDecision() {
+  const [plan, decision] = await Promise.all([api("/api/experiment/retention"), api("/api/decision")]);
+  $("#decision-sample").textContent = `${fmtInt(plan.treatment_count)} / ${fmtInt(plan.control_count)}`;
+  $("#decision-sample-note").textContent = plan.historical
+    ? "personas por grupo en el plan histórico disponible; no se ha ejecutado la intervención."
+    : "personas por grupo en la asignación actual.";
+  const af = decision.financial.options["A+F"], c = decision.financial.options.C;
+  $("#invest-af-12").textContent = fmtSignedMXN(af.net_12m);
+  $("#invest-af-24").textContent = fmtSignedMXN(af.net_24m);
+  $("#invest-c-12").textContent = fmtSignedMXN(c.net_12m);
+  $("#invest-c-24").textContent = fmtSignedMXN(c.net_24m);
+  $("#invest-assumption").textContent = decision.financial.assumption_note;
+  const used = decision.capacity.total, limit = decision.capacity.limits, left = decision.capacity.left;
+  const quarter = Object.entries(decision.capacity.plan);
+  const q3 = quarter.find(([name]) => name.startsWith("Q3"))?.[1] || {};
+  const q4 = quarter.find(([name]) => name.startsWith("Q4"))?.[1] || {};
+  const stage1Weeks = Object.entries(q3.eng_weeks || {});
+  const stage2Weeks = Object.entries(q4.eng_weeks || {});
+  $("#capacity-eng-used").textContent = fmtInt(used.eng_weeks);
+  $("#capacity-eng-limit").textContent = fmtInt(limit.eng_weeks);
+  $("#capacity-q3").textContent = `${fmtInt(decision.capacity.per_quarter[quarter.find(([name]) => name.startsWith("Q3"))?.[0]]?.eng_weeks)} sem.`;
+  $("#capacity-q4").textContent = `${fmtInt(decision.capacity.per_quarter[quarter.find(([name]) => name.startsWith("Q4"))?.[0]]?.eng_weeks)} sem.`;
+  $("#capacity-a1").textContent = fmtInt(stage1Weeks.find(([name]) => name.startsWith("A stage 1"))?.[1]);
+  $("#capacity-f").textContent = fmtInt(stage1Weeks.find(([name]) => name.startsWith("F ("))?.[1]);
+  $("#capacity-stage2").textContent = fmtInt(stage2Weeks.find(([name]) => name.startsWith("A stage 2"))?.[1]);
+  $("#capacity-design").textContent = `${fmtInt(used.designer_weeks)} / ${fmtInt(limit.designer_weeks)} sem.`;
+  $("#capacity-cs").textContent = `${fmtInt(used.cs_hours)} / ${fmtInt(limit.cs_hours)} h`;
+  $("#capacity-external").textContent = `${fmtMXN(used.external_mxn)} / ${fmtMXN(limit.external_mxn)}`;
+  $("#capacity-buffer").textContent = `${fmtInt(left.eng_weeks)} sem.`;
+}
+
+const STORY_SEGMENTS = [
+  ["ACTIVE", "Siguen activas", "still_active", "var(--series-1)"],
+  ["NOT_DUE", "Sin vencimientos", "not_due", "var(--series-3)"],
+  ["INSUFFICIENT_DATA", "Clara no puede verlas", "insufficient_data", "var(--series-4)"],
+  ["LAPSED", "Pérdida real", "truly_lapsed", "var(--series-2)"],
+];
+function renderInactivity(story) {
+  const total = story.inactive_30d || 1, W = 1000, H = 58;
+  let x = 0;
+  const rects = STORY_SEGMENTS.map(([state, label, key]) => {
+    const value = story[key] || 0, width = value / total * W, start = x; x += width;
+    return `<rect class="story-segment ${state.toLowerCase()}" x="${start}" y="0" width="${Math.max(0, width)}" height="${H}" data-state="${state}" tabindex="0" role="button" aria-label="${esc(label)}: ${fmtInt(value)} compañías"><title>${esc(label)} · ${fmtInt(value)} · ${fmtPct(value / total, 1)}</title></rect>`;
+  }).join("");
+  const legend = STORY_SEGMENTS.map(([state,label,key]) => `<button class="story-legend-item ${state.toLowerCase()}" data-state="${state}"><i></i><span>${esc(label)}</span><strong>${fmtInt(story[key] || 0)}</strong><small>${fmtPct((story[key] || 0) / total,1)}</small></button>`).join("");
+  $("#inactivity-chart").innerHTML = `<div class="story-bar-total"><strong>${fmtInt(total)}</strong><span>sin pago en<br>30 días</span></div><svg class="story-bar" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${fmtInt(total)} compañías sin pagos recientes, separadas por estado">${rects}</svg>`;
+  $("#inactivity-chart").querySelectorAll("[data-state]").forEach((button) => {
+    button.addEventListener("click", () => openReviewState(button.dataset.state));
+    button.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openReviewState(button.dataset.state); } });
+  });
+  $("#inactivity-legend").innerHTML = legend;
+  $("#inactivity-legend").querySelectorAll("button[data-state]").forEach((button) => button.addEventListener("click", () => openReviewState(button.dataset.state)));
 }
 
 function stateBar(st, n) {
@@ -105,64 +185,83 @@ function stateBar(st, n) {
     segs += `<rect x="${x + 1}" y="0" width="${Math.max(w - 2, 1)}" height="${H}" rx="4" fill="${STATE_COLOR[s]}" data-s="${s}" data-v="${v}"></rect>`;
     x += w;
   });
-  const legend = STATES.map((s) => `<span>${svgBox(STATE_COLOR[s])}${s} ${fmtInt(st[s] || 0)} (${fmtPct((st[s] || 0) / n)})</span>`).join("");
+  const legend = STATES.map((s) => `<button class="legend-state" data-state="${s}">${svgBox(STATE_COLOR[s])}<span>${STATE_NAMES[s]}</span><strong>${fmtInt(st[s] || 0)}</strong></button>`).join("");
   $("#state-bar").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" role="img" aria-label="Companies by retention state">${segs}</svg><div class="legend">${legend}</div>`;
   $("#state-bar svg").addEventListener("mousemove", (e) => {
     const r = e.target.closest("rect"); if (!r) return hideTip();
     showTip(e, `<strong>${r.dataset.s}</strong><br>${fmtInt(r.dataset.v)} companies · ${fmtPct(r.dataset.v / n, 1)}`);
   });
   $("#state-bar svg").addEventListener("mouseleave", hideTip);
+  $("#state-bar").querySelectorAll(".legend-state").forEach((button) => button.addEventListener("click", () => openReviewState(button.dataset.state)));
 }
 
 /* Line chart: series = [{name, color, dash, points:[[x,y],...]}], y in percent. */
 function lineChart(el, series, opts) {
-  const W = 900, H = 320, m = { l: 44, r: 120, t: 12, b: 34 };
+  series = series.filter((s) => s.points && s.points.length);
+  if (!series.length) { el.innerHTML = '<p class="muted">No hay puntos suficientes para trazar esta curva.</p>'; return; }
+  const W = 760, H = 300, m = { l: 48, r: 16, t: 23, b: 39 };
   const xs = series.flatMap((s) => s.points.map((p) => p[0]));
   const x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const y0 = opts.yMin != null ? opts.yMin : 0, y1 = 100;
+  const y0 = opts.yMin != null ? opts.yMin : 0, y1 = opts.yMax != null ? opts.yMax : 100;
   const X = (v) => m.l + ((v - x0) / Math.max(1, x1 - x0)) * (W - m.l - m.r);
   const Y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
   let g = "";
-  for (let v = y0; v <= y1; v += 20) g += `<g class="grid"><line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"></line></g><text x="${m.l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}%</text>`;
-  for (let v = x0; v <= x1; v++) if ((v - x0) % (opts.xStep || 1) === 0) g += `<text x="${X(v)}" y="${H - m.b + 18}" text-anchor="middle">${v}</text>`;
-  g += `<text x="${(m.l + W - m.r) / 2}" y="${H - 2}" text-anchor="middle">${esc(opts.xLabel || "")}</text>`;
-  const labels = [];
+  for (let v = y0; v <= y1; v += 20) g += `<line class="chart-grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"></line><text x="${m.l - 9}" y="${Y(v) + 4}" text-anchor="end">${v}%</text>`;
+  const xStep = opts.xStep || (x1 - x0 > 10 ? 2 : 1);
+  for (let v = x0; v <= x1; v++) if ((v - x0) % xStep === 0 || v === x1) g += `<text x="${X(v)}" y="${H - m.b + 19}" text-anchor="middle">${v}</text>`;
+  if (opts.markerX && opts.markerX >= x0 && opts.markerX <= x1) g += `<line class="chart-marker" x1="${X(opts.markerX)}" x2="${X(opts.markerX)}" y1="${m.t}" y2="${H - m.b}"></line><text class="chart-marker-label" x="${X(opts.markerX) + 6}" y="${m.t + 11}">${esc(opts.markerLabel || "")}</text>`;
   series.forEach((s) => {
     const d = s.points.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
-    g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" ${s.dash ? 'stroke-dasharray="5 4"' : ""} stroke-linejoin="round" stroke-linecap="round"></path>`;
-    const last = s.points[s.points.length - 1];
-    if (last) labels.push({ y: Y(last[1]), x: X(last[0]), s });
+    g += `<path class="chart-line" d="${d}" fill="none" stroke="${s.color}" stroke-width="3" ${s.dash ? 'stroke-dasharray="6 5"' : ""} stroke-linejoin="round" stroke-linecap="round"></path>`;
+    s.points.forEach((p) => { if (p[0] === x0 || p[0] === x1 || (opts.markerX && p[0] === opts.markerX)) g += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.4" fill="${s.color}"></circle>`; });
   });
-  labels.sort((a, b) => a.y - b.y);
-  for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 14) labels[i].y = labels[i - 1].y + 14;
-  labels.forEach((l) => { g += `<text x="${l.x + 8}" y="${l.y + 4}" class="end-label">${esc(l.s.label || l.s.name)}</text>`; });
-  g += `<line id="xhair" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-secondary)" stroke-width="1" visibility="hidden"></line>`;
+  g += `<line id="xhair" y1="${m.t}" y2="${H - m.b}" class="chart-xhair" visibility="hidden"></line>`;
   g += `<rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" id="hit"></rect>`;
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(opts.label || "chart")}">${g}</svg>` +
-    `<div class="legend">${series.map((s) => `<span>${svgLine(s.color, s.dash)}${esc(s.name)}</span>`).join("")}</div>`;
+  el.innerHTML = `<div class="chart-legend">${series.map((s, i) => `<span><i class="key-${i % 5}${s.dash ? " dash" : ""}"></i>${esc(s.name)}</span>`).join("")}</div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || "Gráfica")}">${g}</svg>`;
+  // The swatch takes the line's own color (set from JS: the CSP forbids inline style attributes).
+  el.querySelectorAll(".chart-legend i").forEach((key, i) => { key.style.background = series[i].color; });
   const svg = el.querySelector("svg"), hair = el.querySelector("#xhair");
   el.querySelector("#hit").addEventListener("mousemove", (e) => {
     const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
     const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
-    const xv = Math.round(x0 + ((loc.x - m.l) / (W - m.l - m.r)) * (x1 - x0));
+    const xv = Math.max(x0, Math.min(x1, Math.round(x0 + ((loc.x - m.l) / (W - m.l - m.r)) * (x1 - x0))));
     hair.setAttribute("x1", X(xv)); hair.setAttribute("x2", X(xv)); hair.setAttribute("visibility", "visible");
-    const rows = series.map((s) => { const p = s.points.find((q) => q[0] === xv); return p ? `<div>${svgLine(s.color, s.dash)} ${esc(s.name)}: <strong>${p[1].toFixed(1)}%</strong></div>` : ""; }).join("");
-    showTip(e, `<strong>${esc(opts.xLabel || "x")} ${xv}</strong>${rows}`);
+    const rows = series.map((s) => { const p = s.points.reduce((a, b) => Math.abs(b[0] - xv) < Math.abs(a[0] - xv) ? b : a); return `<div>${esc(s.name)}: <strong>${p[1].toFixed(1)}%</strong></div>`; }).join("");
+    showTip(e, `<strong>Periodo ${xv}</strong>${rows}`);
   });
   el.querySelector("#hit").addEventListener("mouseleave", () => { hair.setAttribute("visibility", "hidden"); hideTip(); });
 }
 
-function renderCurve(data) {
-  // Expected: {note, series: [{name, kind, points:[[period, pct]]}]} or {dashboard:{cohort:{period:pct}}, corrected:{...}}
-  const palette = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
-  let series = [];
-  if (Array.isArray(data.series)) {
-    const short = (s) => (s.kind === "dashboard" ? "Dashboard" : /offer cohorts/i.test(s.name) ? "FIN0_120 offer" : /<= ?2/.test(s.name) ? "No offer, small" : />= ?3/.test(s.name) ? "No offer, mid" : s.name.slice(0, 18));
-    series = data.series.map((s, i) => ({ name: s.name, label: short(s), color: palette[i % 4], dash: s.kind === "dashboard", points: s.points }));
+let RETENTION_DATA = null;
+function renderCurve(data = RETENTION_DATA) {
+  if (!data) return;
+  RETENTION_DATA = data;
+  const mode = $("#curve-mode") ? $("#curve-mode").value : "offer";
+  const pooled = data.pooled || {};
+  const values = (key) => Object.entries(pooled[key] || {}).map(([x, y]) => [Number(x), Number(y)]).sort((a,b) => a[0] - b[0]);
+  let series, note, marker;
+  if (mode === "window") {
+    series = [
+      { name: "Sin oferta · pago en 30 días", color: "var(--series-2)", points: values("no_offer_30d") },
+      { name: "Sin oferta · pago en 60 días", color: "var(--series-1)", points: values("no_offer_60d") },
+    ];
+    note = "Al contar una ventana de 60 días, se reduce el falso abandono de quienes pagan cada dos meses.";
+  } else if (mode === "dashboard") {
+    series = [
+      { name: "Dashboard · 30 días", color: "var(--series-2)", dash: true, points: values("dashboard_average_30d") },
+      { name: "Sin oferta · ventana 60 días", color: "var(--series-1)", points: values("no_offer_60d") },
+    ];
+    note = "La línea del dashboard promedia cohortes distintas según el periodo completado; es una referencia descriptiva, no una comparación causal.";
+  } else {
+    series = [
+      { name: "FIN0_120 · 30 días", color: "var(--series-2)", points: values("offer_30d") },
+      { name: "Sin oferta · 30 días", color: "var(--series-1)", points: values("no_offer_30d") },
+    ];
+    note = "La caída coincide con el fin de la oferta de 120 días. Es una asociación descriptiva; no demuestra por sí sola que la oferta causara el abandono.";
+    marker = 5;
   }
-  $("#curve-note").textContent = data.note || "";
-  if (!series.length) { $("#curve").innerHTML = "<pre class='story'>" + esc(JSON.stringify(data, null, 1).slice(0, 2000)) + "</pre>"; return; }
-  lineChart($("#curve"), series, { xLabel: "30-day period since activation", label: "Retention curves", yMin: 0 });
+  lineChart($("#curve"), series, { label: "Retención por periodo desde el alta", xStep: 2, markerX: marker, markerLabel: "Fin de oferta" });
+  $("#curve-note").textContent = note;
 }
 
 function renderFindings(list) {
@@ -170,24 +269,129 @@ function renderFindings(list) {
     `<div class="finding"><span class="num">${esc(f.number)}</span><strong>${esc(f.title)}</strong><div class="muted">${esc(f.detail)}</div></div>`).join("");
 }
 
+/* ---------- data quality ---------- */
+async function renderQuality() {
+  const q = await api("/api/data-quality");
+  const c = q.coverage;
+  const sources = Object.entries(c.by_source || {});
+  const cards = [
+    ["Registros de cobertura", fmtInt(c.rows), "periodos reportados por fuente"],
+    ["Sin registro de cobertura", fmtInt(c.without_records), "compañías sin filas en data_coverage.csv"],
+    ["Advertencias", fmtInt(q.warning_count), "valores no interpretados o referencias huérfanas"],
+  ];
+  let html = `<div class="quality-kpis">${cards.map(([a,b,d]) => `<div class="quality-kpi"><span>${esc(a)}</span><strong>${b}</strong><small>${esc(d)}</small></div>`).join("")}</div>`;
+  html += `<div class="quality-layout"><article class="panel"><div class="panel-head"><div><p class="eyebrow">FUENTES</p><h2>Visibilidad por origen</h2></div></div>
+    <p class="muted">Los conteos son filas de cobertura; una compañía puede aparecer más de una vez por periodo.</p>
+    ${table(sources.map(([source, counts]) => ({ source, ...counts })), ["source", "companies", "complete", "partial", "disconnected", "period_from", "period_to"], { format: { period_from: (v) => v || "Sin fecha", period_to: (v) => v || "Sin fecha" } })}
+    <div class="coverage-key"><span><i class="coverage-complete"></i>Completa</span><span><i class="coverage-partial"></i>Parcial</span><span><i class="coverage-disconnected"></i>Desconectada</span></div></article>
+    <article class="panel table-panel"><div class="panel-head"><div><p class="eyebrow">INGESTA</p><h2>Tamaño del paquete</h2></div></div>${table(q.tables, ["name", "rows"])}</article></div>`;
+  const emptyFields = Object.entries(q.empty_critical_fields || {}).map(([field, n]) => `${field}: ${n} valor(es) vacío(s)`);
+  if (q.warnings.length || q.unknown_statuses.length || emptyFields.length) {
+    const warnings = q.warnings.concat(q.unknown_statuses.map((x) => `Estado de cobertura no reconocido: ${x}`), emptyFields);
+    html += `<article class="warning-list"><p class="eyebrow">REVISAR ANTES DE INTERPRETAR</p><ul>${warnings.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></article>`;
+  } else {
+    html += `<p class="quality-ok">Sin advertencias de carga en este conjunto.</p>`;
+  }
+  $("#quality-view").innerHTML = html;
+}
+
+/* ---------- retention experiment ---------- */
+const experimentKey = () => `billpay:experiment:${DS}`;
+const readExperimentLog = () => { try { return JSON.parse(localStorage.getItem(experimentKey()) || "{}"); } catch (_) { return {}; } };
+const storeExperimentLog = (value) => { try { localStorage.setItem(experimentKey(), JSON.stringify(value)); return true; } catch (_) { return false; } };
+async function renderExperiment() {
+  const plan = await api("/api/experiment/retention");
+  const log = readExperimentLog();
+  const actor = (() => { try { return localStorage.getItem("billpay:operator") || ""; } catch (_) { return ""; } })();
+  const participantRows = plan.participants.map((p, i) => {
+    const item = log[p.company_id] || {};
+    return { ...p, contact: item.contact || "Pendiente", adopted: item.adopted || "Sin registrar",
+      outcome: item.outcome || "Sin seguimiento", updated_at: item.updated_at || "" };
+  });
+  const summary = `<div class="experiment-summary"><div><span>MUESTRA ELEGIBLE</span><strong>${fmtInt(plan.eligible_count)}</strong></div><div><span>INTERVENCIÓN</span><strong>${fmtInt(plan.treatment_count)}</strong><small>Plantilla UUID a día 30</small></div><div><span>CONTROL</span><strong>${fmtInt(plan.control_count)}</strong><small>Onboarding habitual</small></div><div class="balance-mark"><span>DESBALANCE</span><strong>${fmtInt(plan.difference)}</strong><small>participantes</small></div></div>`;
+  const pr = plan.prospective;
+  const powerNote = pr ? `<div class="power-note"><div><span>COHORTE REAL (PROSPECTIVA)</span><strong>${fmtInt(pr.enrolled_per_quarter)}</strong><small>medianas nuevas por trimestre (${esc(pr.new_mid_per_month)} al mes, ${esc(pr.window_months[0])} a ${esc(pr.window_months[pr.window_months.length - 1])})</small></div><div><span>POR BRAZO</span><strong>${fmtInt(pr.per_arm)}</strong><small>compañías</small></div><div><span>EFECTO MÍNIMO DETECTABLE</span><strong>${esc(pr.min_detectable_pp)} pp</strong><small>en retención a 60 días, sobre una base de pérdida de ${fmtPct(pr.baseline_lapse_mid, 1)} (80% de potencia, 5%)</small></div><p><strong>Qué implica:</strong> un trimestre no alcanza para medir retención con confianza. La lectura principal es el indicador temprano (pagos que se ligan solos y adopción de la plantilla UUID), y la retención a 60 días se sigue durante dos trimestres.</p></div>` : "";
+  const protocol = `<article class="protocol panel"><div class="panel-head"><div><p class="eyebrow">PROTOCOLO</p><h2>Una intervención, un resultado medible.</h2></div><span class="panel-index">F</span></div><div class="protocol-columns"><div><h3>Tratamiento</h3><p>Customer Success acompaña a la compañía a migrar a la plantilla de pago masivo con UUID en el día 30.</p></div><div><h3>Control</h3><p>Continúa con el onboarding habitual. No se retrasa ni se retira ninguna función disponible.</p></div><div><h3>Resultado primario</h3><p>Retención a 60 días desde la asignación. Reportar también adopción de UUID y conciliación automática.</p></div></div><ol class="criteria">${plan.criteria.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></article>`;
+  const logTable = participantRows.length ? `<div class="experiment-toolbar"><label>Responsable <input id="experiment-actor" value="${esc(actor)}" maxlength="80" placeholder="Nombre o iniciales"></label><button class="btn btn-dark" id="experiment-export">Exportar registro CSV</button></div><div class="table-wrap experiment-table">${table(participantRows, ["company_id", "arm", "finance_team_size", "payments_first_30d", "single_share_first_30d", "contact", "adopted", "outcome", "updated_at"], { format: { single_share_first_30d: (v) => fmtPct(v, 0), arm: (v) => `<span class="arm-tag ${esc(v)}">${v === "treatment" ? "Intervención" : "Control"}</span>`, contact: (v, r) => `<select class="exp-field" data-field="contact" data-i="${participantRows.indexOf(r)}"><option ${v === "Pendiente" ? "selected" : ""}>Pendiente</option><option ${v === "Contactada" ? "selected" : ""}>Contactada</option><option ${v === "Sin respuesta" ? "selected" : ""}>Sin respuesta</option></select>`, adopted: (v, r) => `<select class="exp-field" data-field="adopted" data-i="${participantRows.indexOf(r)}"><option ${v === "Sin registrar" ? "selected" : ""}>Sin registrar</option><option ${v === "Sí" ? "selected" : ""}>Sí</option><option ${v === "No" ? "selected" : ""}>No</option></select>`, outcome: (v, r) => `<select class="exp-field" data-field="outcome" data-i="${participantRows.indexOf(r)}"><option ${v === "Sin seguimiento" ? "selected" : ""}>Sin seguimiento</option><option ${v === "Retenida" ? "selected" : ""}>Retenida</option><option ${v === "No retenida" ? "selected" : ""}>No retenida</option></select>` }})}</div>` : `<div class="empty-state"><strong>No hay compañías elegibles en este conjunto.</strong><span>La muestra requiere compañías IMMATURE, equipo financiero de 3+, pagos SINGLE en sus primeros 30 días y actividad en junio de 2026.</span></div>`;
+  $("#experiment-view").innerHTML = `<div class="historical-note"><span>!</span><p><strong>Plan de muestra histórica, no resultado causal.</strong> El paquete termina el 5 de julio de 2026. Usa la asignación como ejemplo de balance; para ejecutar un experimento nuevo, aplique estos criterios a una cohorte prospectiva y defina su fecha de inicio.</p></div>${summary}${powerNote}${protocol}<article class="panel sample-panel"><div class="panel-head"><div><p class="eyebrow">SEGUIMIENTO OPERATIVO</p><h2>Registro de participantes</h2></div><span class="muted">Se guarda en este navegador</span></div>${logTable}</article>`;
+  const actorInput = $("#experiment-actor");
+  if (actorInput) actorInput.addEventListener("change", () => { try { localStorage.setItem("billpay:operator", actorInput.value.trim()); } catch (_) {} });
+  $("#experiment-view").querySelectorAll(".exp-field").forEach((el) => el.addEventListener("change", () => {
+    const p = plan.participants[+el.dataset.i]; const current = readExperimentLog();
+    current[p.company_id] = { ...(current[p.company_id] || {}), [el.dataset.field]: el.value,
+      updated_at: new Date().toISOString(), actor: actorInput ? actorInput.value.trim() : "" };
+    if (!storeExperimentLog(current)) notice("No se pudo guardar en este navegador. Exporte el registro antes de salir.", true);
+    else { const cell = el.closest("tr").querySelector("td:last-child"); cell.textContent = current[p.company_id].updated_at.slice(0, 10); }
+  }));
+  const exportButton = $("#experiment-export");
+  if (exportButton) exportButton.addEventListener("click", () => {
+    const current = readExperimentLog();
+    const cols = ["company_id", "arm", "activated_at", "finance_team_size", "payments_first_30d", "single_share_first_30d", "contact", "adopted", "outcome", "actor", "updated_at"];
+    const lines = [cols.join(",")].concat(plan.participants.map((p) => {
+      const x = current[p.company_id] || {};
+      return cols.map((k) => csvCell(k === "arm" && p[k] === "treatment" ? "INTERVENCION" : k === "arm" ? "CONTROL" : p[k] !== undefined ? p[k] : x[k] || "")).join(",");
+    }));
+    download("experimento_retencion.csv", lines.join("\n"));
+  });
+}
+
 /* ---------- review ---------- */
 let REVIEW = [];
+let REVIEW_PAGE = 0;
+const PAGE_SIZE = 50;
+const CHANNEL_NAMES = { ACCOUNTANT: "Contador", SALES: "Ventas", SELF_SERVE: "Autoservicio" };
+async function populateCompanyList() {
+  const rows = await api("/api/review");
+  const list = $("#company-list");
+  if (list && !list.options.length) list.innerHTML = rows.map((r) => `<option value="${esc(r.company_id)}"></option>`).join("");
+}
 async function renderReview() {
   REVIEW = await api("/api/review");
+  $("#review-total-label").textContent = `${fmtInt(REVIEW.length)} COMPAÑÍAS`;
+  const list = $("#company-list");
+  if (list && !list.options.length) list.innerHTML = REVIEW.map((r) => `<option value="${esc(r.company_id)}"></option>`).join("");
   const sel = $("#f-state");
-  if (sel.options.length === 1) STATES.forEach((s) => sel.add(new Option(s, s)));
+  if (sel.options.length === 1) STATES.forEach((s) => sel.add(new Option(STATE_NAMES[s], s)));
+  const channels = $("#f-channel");
+  if (channels && channels.options.length === 1) [...new Set(REVIEW.map((r) => r.acquisition_channel).filter(Boolean))].sort().forEach((c) => channels.add(new Option(CHANNEL_NAMES[c] || c, c)));
+  REVIEW_PAGE = 0;
+  drawReview();
+}
+async function openReviewState(state) {
+  selectTab("review");
+  if (!REVIEW.length) await renderReview();
+  $("#f-state").value = state;
+  REVIEW_PAGE = 0;
   drawReview();
 }
 function drawReview() {
   const q = $("#f-search").value.trim().toUpperCase();
   const s = $("#f-state").value, o = $("#f-offer").value;
+  const ch = $("#f-channel").value, size = $("#f-size").value, sort = $("#f-sort").value;
   const rows = REVIEW.filter((r) => (!q || r.company_id.includes(q)) && (!s || r.retention_state === s) &&
-    (!o || (o === "-" ? !r.offer_code : r.offer_code === o)));
-  $("#review-count").textContent = `${rows.length} of ${REVIEW.length} companies. Click a row to see its story.`;
-  const shown = rows.slice(0, 500);
+    (!o || (o === "-" ? !r.offer_code : r.offer_code === o)) && (!ch || r.acquisition_channel === ch) &&
+    (!size || (size === "mid" ? Number(r.finance_team_size || 0) >= 3 : Number(r.finance_team_size || 0) <= 2)));
+  if (sort === "contribution") rows.sort((a,b) => Number(b.contribution_3m_mxn || 0) - Number(a.contribution_3m_mxn || 0));
+  else if (sort === "billpay") rows.sort((a,b) => Number(b.billpay_share_3m || 0) - Number(a.billpay_share_3m || 0));
+  else if (sort === "unlinked") rows.sort((a,b) => Number(b.not_auto_matched_share_3m || 0) - Number(a.not_auto_matched_share_3m || 0));
+  else rows.sort((a,b) => a.company_id.localeCompare(b.company_id));
+  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+  REVIEW_PAGE = Math.min(REVIEW_PAGE, pageCount - 1);
+  const start = REVIEW_PAGE * PAGE_SIZE;
+  const shown = rows.slice(start, start + PAGE_SIZE);
+  $("#review-count").textContent = `${fmtInt(rows.length)} compañías · página ${REVIEW_PAGE + 1} de ${pageCount}`;
+  $("#review-page").textContent = rows.length ? `${fmtInt(start + 1)}–${fmtInt(start + shown.length)} de ${fmtInt(rows.length)}` : "Sin resultados";
+  $("#review-prev").disabled = REVIEW_PAGE === 0;
+  $("#review-next").disabled = REVIEW_PAGE >= pageCount - 1;
   $("#review-table").innerHTML = table(shown,
-    ["company_id", "retention_state", "billpay_share_3m", "not_auto_matched_share_3m", "contribution_3m_mxn", "acquisition_channel", "offer_code", "employee_band", "finance_team_size", "erp_type"],
-    { num: ["billpay_share_3m", "not_auto_matched_share_3m", "contribution_3m_mxn", "finance_team_size"], rowClass: "clickable", format: { retention_state: stateCell } }).replace(/^<table>|<\/table>$/g, "");
+    ["company_id", "retention_state", "billpay_share_3m", "not_auto_matched_share_3m", "contribution_3m_mxn", "acquisition_channel", "offer_code"],
+    { num: ["billpay_share_3m", "not_auto_matched_share_3m", "contribution_3m_mxn"], rowClass: "clickable", format: {
+      retention_state: stateCell,
+      billpay_share_3m: (v) => fmtPct(v, 1),
+      not_auto_matched_share_3m: (v) => fmtPct(v, 1),
+      contribution_3m_mxn: (v) => fmtMXN(v),
+      acquisition_channel: (v) => esc(CHANNEL_NAMES[v] || v),
+    } }).replace(/^<table>|<\/table>$/g, "");
   $("#review-table").onclick = (e) => { const tr = e.target.closest("tr[data-i]"); if (tr) openCompany(shown[+tr.dataset.i].company_id); };
 }
 
@@ -197,31 +401,103 @@ function openCompany(cid) {
   $("#company-id").value = cid;
   renderCompany(cid);
 }
+function companyTrend(months) {
+  // Two charts, one scale each (never a dual axis): settled payments as bars, and the
+  // share of the month's payments that did not link by themselves as a 0–100% line.
+  const rows = (months || []).slice(-12);
+  if (!rows.length) return '<p class="muted">No hay actividad mensual para mostrar.</p>';
+  const W = 820, m = { l: 42, r: 18, t: 14, b: 30 };
+  const step = (W - m.l - m.r) / rows.length;
+  const xLabels = (H) => rows.map((r, i) => (i % 2 === 0 || i === rows.length - 1)
+    ? `<text x="${m.l + i * step + step / 2}" y="${H - 9}" text-anchor="middle">${esc(r.month.slice(2))}</text>` : "").join("");
+  // 1) settled payments per month
+  const H1 = 190, base1 = H1 - m.b;
+  const max = Math.max(1, ...rows.map((r) => Number(r.settled || 0)));
+  const top = max <= 4 ? max : Math.ceil(max / 2) * 2;
+  let a = "";
+  [0, .5, 1].forEach((f) => {
+    const y = m.t + (base1 - m.t) * (1 - f);
+    a += `<line class="chart-grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"></line><text x="${m.l - 9}" y="${y + 3}" text-anchor="end">${Math.round(top * f)}</text>`;
+  });
+  rows.forEach((r, i) => {
+    const x = m.l + i * step + step * .23, bw = step * .54;
+    const h = Number(r.settled || 0) / top * (base1 - m.t), y = base1 - h;
+    a += `<rect class="activity-bar" x="${x}" y="${y}" width="${bw}" height="${Math.max(1, h)}" rx="2"><title>${esc(r.month)}: ${fmtInt(r.settled)} pagos liquidados</title></rect>`;
+  });
+  a += xLabels(H1);
+  // 2) % of the month's payments not auto-matched
+  const H2 = 150, base2 = H2 - m.b;
+  let b = "";
+  [0, 50, 100].forEach((v) => {
+    const y = base2 - (v / 100) * (base2 - m.t);
+    b += `<line class="chart-grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"></line><text x="${m.l - 9}" y="${y + 3}" text-anchor="end">${v}%</text>`;
+  });
+  const pts = [];
+  rows.forEach((r, i) => {
+    if (r.not_auto_matched_pct == null || !Number(r.settled)) return;
+    pts.push({ x: m.l + i * step + step / 2, y: base2 - (Number(r.not_auto_matched_pct) / 100) * (base2 - m.t), r });
+  });
+  if (pts.length > 1) b += `<path class="activity-line" d="${pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join("")}"></path>`;
+  pts.forEach((p) => { b += `<circle class="activity-point" cx="${p.x}" cy="${p.y}" r="3.5"><title>${esc(p.r.month)}: ${Number(p.r.not_auto_matched_pct).toFixed(0)}% de ${fmtInt(p.r.settled)} pagos sin auto-match</title></circle>`; });
+  b += xLabels(H2);
+  return `<div class="company-chart-legend"><span><i class="bar-key"></i>Pagos liquidados por mes</span></div>` +
+    `<svg class="company-chart" viewBox="0 0 ${W} ${H1}" role="img" aria-label="Pagos liquidados por mes">${a}</svg>` +
+    `<div class="company-chart-legend second"><span><i class="line-key"></i>% de pagos sin auto-match</span></div>` +
+    `<svg class="company-chart" viewBox="0 0 ${W} ${H2}" role="img" aria-label="% de pagos sin auto-match por mes">${b}</svg>`;
+}
 async function renderCompany(cid) {
+  CURRENT_CID = cid;
+  const chipCompany = $("#chip-company"); if (chipCompany) chipCompany.hidden = false;
   const out = $("#company-out");
-  out.innerHTML = '<p class="muted">Loading…</p>';
+  out.innerHTML = '<div class="loading-line">Leyendo ficha y actividad…</div>';
   try {
     const d = await api("/api/company/" + encodeURIComponent(cid));
     if (d.known === false) { out.innerHTML = `<div class="notice error">${esc(d.message)}</div>`; return; }
     const r = d.review || {};
-    let html = `<div class="card"><h2>${esc(cid)} ${INTERVIEWS[cid] ? `<span class="badge">interview ${INTERVIEWS[cid]}</span>` : ""} ${stateCell(r.retention_state)}</h2>`;
-    html += `<h3>What happened</h3><ul class="reasons">${(d.story || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
-    html += `<h3>Why this state (rules of Annex 1)</h3><ul class="reasons">${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
-    html += `<h3>Five columns</h3>` + kv({ retention_state: r.retention_state, billpay_share_3m: r.billpay_share_3m, not_auto_matched_share_3m: r.not_auto_matched_share_3m, contribution_3m_mxn: r.contribution_3m_mxn });
-    html += "<h3>Profile</h3>" + kv(d.profile || {}) + "</div>";
-    const mix = (o) => (o && typeof o === "object" ? Object.entries(o).map(([k, v]) => `${k} ${v}`).join(" · ") : esc(o));
-    const months = (d.months || []).map((m) => ({ ...m, origin_mix: mix(m.origin_mix), provider_mix: mix(m.provider_mix), due_paid_pct: mix(m.due_paid_pct) }));
-    const mcols = ["month", "settled", "rejected", "settled_mxn", "origin_mix", "provider_mix", "credit_funded_pct", "not_auto_matched_pct", "obligations_due", "due_paid_pct", "contribution_mxn", "support_contacts", "matching_minutes"];
-    html += `<div class="card"><h2>Month by month</h2><p class="muted">due_paid_pct: share of the amount due that month paid through BillPay, outside, unknown, or still open.</p><div class="table-wrap">${table(months, mcols, {
-      num: ["settled", "rejected", "settled_mxn", "credit_funded_pct", "not_auto_matched_pct", "obligations_due", "contribution_mxn", "support_contacts", "matching_minutes"],
-      format: { settled_mxn: (v) => fmtInt(v), contribution_mxn: (v) => fmtInt(v), origin_mix: (v) => v, provider_mix: (v) => v, due_paid_pct: (v) => v } })}</div></div>`;
-    if (d.coverage && d.coverage.length) html += `<div class="card"><h2>Data coverage</h2>${table(d.coverage)}</div>`;
-    html += `<div class="card" id="sugg"><h2>Suggested links</h2><p class="muted">Loading…</p></div>`;
+    const profile = d.profile || {};
+    const metrics = [
+      ["Uso de BillPay", fmtPct(r.billpay_share_3m, 1), "de lo pagado en el trimestre"],
+      ["Sin auto-match", fmtPct(r.not_auto_matched_share_3m, 1), "de los pagos liquidados"],
+      ["Contribución", fmtMXN(r.contribution_3m_mxn), "últimos tres meses"],
+      ["Último pago", d.last_settled_payment ? esc(d.last_settled_payment.created_at.slice(0,10)) : "Sin pagos", d.last_settled_payment ? `${d.last_settled_payment.days_before_now} ${d.last_settled_payment.days_before_now === 1 ? "día" : "días"} antes del corte` : "en el paquete"],
+    ];
+    const introStory = (d.story || []).slice(0, 2).map((line) => `<p>${esc(line)}</p>`).join("");
+    let html = `<section class="company-hero"><div><p class="eyebrow">FICHA DE CUENTA ${INTERVIEWS[cid] ? `<span>/</span> ENTREVISTA ${INTERVIEWS[cid]}` : ""}</p><div class="company-title-line"><h2>${esc(cid)}</h2>${stateCell(r.retention_state)}</div><p class="company-meta">${esc(CHANNEL_NAMES[profile.acquisition_channel] || profile.acquisition_channel || "Canal sin dato")} · ${esc(profile.industry || "Industria no reportada")} · equipo financiero ${esc(profile.finance_team_size == null ? "s/d" : profile.finance_team_size)}</p></div><div class="company-tell">${introStory}</div></section>`;
+    html += `<section class="company-kpis">${metrics.map(([label,value,sub]) => `<div><span>${label}</span><strong>${value}</strong><small>${esc(sub)}</small></div>`).join("")}</section>`;
+    html += `<div class="company-columns"><div><article class="panel company-activity"><div class="panel-head"><div><p class="eyebrow">ACTIVIDAD</p><h2>Pagos y conciliación</h2></div><span>últimos 12 meses</span></div>${companyTrend(d.months)}</article><article class="panel rule-panel"><p class="eyebrow">POR QUÉ TIENE ESTE ESTADO</p><h2>La regla del Anexo 1</h2><ul class="rule-list">${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article></div><aside class="company-aside"><article class="panel profile-panel"><p class="eyebrow">CONTEXTO</p><h2>Perfil operativo</h2>${kv({ "Tamaño": profile.employee_band, "Oferta": profile.offer_code || "Sin oferta", "ERP": profile.erp_type, "Canal": CHANNEL_NAMES[profile.acquisition_channel] || profile.acquisition_channel })}</article><article class="ai-panel"><div class="ai-orb" aria-hidden="true">✳</div><p class="eyebrow">COPILOTO DE CUENTA</p><h2>Entender esta historia</h2><p>Una explicación breve basada en las reglas, las métricas y la actividad de esta ficha.</p><textarea id="copilot-question" rows="2" maxlength="600" placeholder="Pregunta opcional sobre esta cuenta…"></textarea><button class="btn btn-dark" id="copilot-explain" type="button">Explicar esta ficha <span>↗</span></button><div id="copilot-answer" class="copilot-answer" aria-live="polite"></div><small id="copilot-status-note"></small></article></aside></div>`;
+    html += `<details class="rule-detail"><summary>Ver el detalle mes a mes y cobertura de datos</summary><div class="detail-content"><div class="table-wrap">${table(d.months || [], ["month", "settled", "rejected", "settled_mxn", "not_auto_matched_pct", "obligations_due", "contribution_mxn"], { format: { settled_mxn: (v) => fmtMXN(v), contribution_mxn: (v) => fmtMXN(v), not_auto_matched_pct: (v) => fmtPct(v/100,1) } })}</div>${d.coverage && d.coverage.length ? `<h3>Periodos de cobertura</h3><div class="table-wrap">${table(d.coverage)}</div>` : ""}</div></details>`;
+    html += `<div class="company-suggestions" id="sugg"><p class="loading-line">Cargando propuestas de conciliación…</p></div>`;
     out.innerHTML = html;
+    const copilotStatus = await api("/api/copilot/status").catch(() => ({ enabled: false }));
+    const explainButton = $("#copilot-explain");
+    const statusNote = $("#copilot-status-note");
+    if (!copilotStatus.enabled) {
+      explainButton.disabled = true;
+      statusNote.textContent = "Para activar esta función, configura OPENAI_API_KEY en el servidor.";
+    } else {
+      statusNote.textContent = `Motor: ${copilotStatus.model}. Solo se envían datos de esta ficha cuando lo solicitas.`;
+      explainButton.addEventListener("click", () => explainCompany(cid));
+    }
     renderSuggestions(cid);
   } catch (e) {
     out.innerHTML = `<div class="notice error">${esc(e.message)}</div>`;
   }
+}
+async function explainCompany(cid) {
+  const button = $("#copilot-explain"), answer = $("#copilot-answer");
+  button.disabled = true; button.textContent = "Preparando explicación…";
+  answer.textContent = "La ficha se envía de forma segura desde el servidor. Esto puede tomar unos segundos.";
+  try {
+    const question = $("#copilot-question").value.trim();
+    const qs = [DS === "default" ? "" : `ds=${encodeURIComponent(DS)}`, LANG === "en" ? "lang=en" : ""].filter(Boolean).join("&");
+    const url = "/api/copilot/explain" + (qs ? "?" + qs : "");
+    const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company_id: cid, question }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "No se pudo explicar la ficha.");
+    answer.textContent = data.answer;
+    $("#copilot-status-note").textContent = `Explicación generada con ${data.model}. Verifica cifras y decisiones en las reglas deterministas.`;
+  } catch (error) { answer.textContent = error.message; }
+  finally { button.disabled = false; button.innerHTML = 'Explicar de nuevo <span>↗</span>'; }
 }
 async function renderSuggestions(cid) {
   const el = $("#sugg");
@@ -231,31 +507,63 @@ async function renderSuggestions(cid) {
       const top = (p.suggestions || [])[0] || {};
       return { payment_id: p.payment_id, created_at: p.created_at, amount: p.amount, origin: p.origin, provider: p.provider,
         link_status: p.link_status, current_link: p.current_link || "", suggested: top.obligation_ids || "—",
-        kind: top.kind || "", confidence: top.confidence || "NONE", reason: top.reason || "no candidate", agrees: top.agrees_with_current_link || "" };
+        kind: top.kind || "", confidence: top.confidence || "NONE", reason: top.reason || "sin candidata", agrees: top.agrees_with_current_link || "" };
     }).sort((a, b) => (a.link_status === "UNLINKED" ? 0 : 1) - (b.link_status === "UNLINKED" ? 0 : 1) || (a.created_at < b.created_at ? 1 : -1));
     const s = d.summary || {};
-    if (!rows.length) { el.innerHTML = "<h2>Suggested links</h2><p class='muted'>Every settled payment of this company was linked automatically.</p>"; return; }
+    if (!rows.length) { el.innerHTML = "<h2>Conciliación</h2><p class='muted'>Todos los pagos liquidados de esta compañía se ligaron automáticamente.</p>"; return; }
+    const auditKey = `billpay:links:${DS}:${cid}`;
+    const readAudit = () => { try { return JSON.parse(localStorage.getItem(auditKey) || "{}"); } catch (_) { return {}; } };
+    const audit = readAudit();
+    let savedActor = "";
+    try { savedActor = localStorage.getItem("billpay:operator") || ""; } catch (_) {}
     const cols = ["payment_id", "created_at", "amount", "origin", "provider", "link_status", "current_link", "suggested", "kind", "confidence", "reason"];
-    el.innerHTML = `<h2>Suggested links: payments not linked automatically</h2>
-      <p class="muted">${fmtInt(s.unlinked_payments)} still unlinked (${fmtInt(s.unlinked_with_high)} with a HIGH match) · ${fmtInt(s.linked_manually)} were linked by hand · about ${fmtInt(s.est_minutes_saved_if_accepted)} minutes saved if accepted (${esc(d.minutes_per_link)} min per manual link). For payments already linked by hand, the suggestion is shown next to what the customer chose. A person decides; nothing is linked automatically.</p>
-      <div class="filters"><button class="btn small" id="sugg-export">Export decisions (CSV)</button></div>
-      <div class="table-wrap">${table(rows, cols.concat(["decision"]), {
+    const shown = ["payment_id", "created_at", "amount", "link_status", "suggested", "confidence", "decision", "reason", "origin", "provider", "current_link", "kind"];
+    const LINK_NAMES = { UNLINKED: "Sin ligar", LINKED_MANUALLY: "Ligado a mano", LINKED_AUTO: "Ligado solo" };
+    const KIND_NAMES = { EXACT: "Monto exacto", COMBO: "Varias facturas", PARTIAL: "Parcial", partial: "Parcial" };
+    const CONF_NAMES = { HIGH: "Alta", MEDIUM: "Media", LOW: "Baja", NONE: "Sin candidata" };
+    el.innerHTML = `<h2>Revisar propuestas de conciliación</h2>
+      <p class="muted">${fmtInt(s.unlinked_payments)} pagos sin ligar; ${fmtInt(s.unlinked_with_high)} con confianza alta. La sugerencia orienta la revisión, no modifica pagos.</p>
+      <div class="audit-toolbar"><label>Responsable <input id="audit-actor" maxlength="80" value="${esc(savedActor)}" placeholder="Nombre o iniciales"></label><button class="btn btn-dark" id="sugg-export">Exportar bitácora CSV</button><span>Las decisiones se guardan en este navegador.</span></div>
+      <div class="table-wrap suggestions-table">${table(rows, shown, {
         num: ["amount"],
-        format: { amount: (v) => fmtInt(v), confidence: (v) => `<span class="badge ${esc(v)}">${esc(v)}</span>`,
-          suggested: (v, r) => esc(v) + (r.agrees === "Y" ? ' <span class="badge HIGH">= customer</span>' : r.agrees === "N" ? ' <span class="badge LOW">differs</span>' : ""),
-          decision: (v, r) => (r.link_status === "UNLINKED" && r.suggested !== "—" ? `<span class="row-actions"><button class="btn small" data-a="ok">Accept</button><button class="btn small ghost" data-a="no">Reject</button></span>` : "") },
+        cellClass: { reason: "wrap", decision: "decision-cell" },
+        format: { amount: (v) => fmtInt(v), confidence: (v) => `<span class="badge ${esc(v)}">${esc(CONF_NAMES[v] || v)}</span>`,
+          link_status: (v) => esc(LINK_NAMES[v] || v), kind: (v) => esc(KIND_NAMES[v] || v),
+          suggested: (v, r) => esc(v) + (r.agrees === "Y" ? ' <span class="badge HIGH">= cliente</span>' : r.agrees === "N" ? ' <span class="badge LOW">difiere</span>' : ""),
+          decision: (v, r) => { const a = audit[r.payment_id] || {}; const reasons = ["Seleccionar motivo", "Coincidencia confirmada", "Importe distinto", "Factura equivocada", "Sin evidencia suficiente", "Otro"]; return r.link_status === "UNLINKED" && r.suggested !== "—" ? `<span class="row-actions"><button class="btn btn-small" data-a="ok">Aceptar</button><button class="btn btn-small btn-quiet" data-a="no">Rechazar</button></span><select class="audit-reason" data-r="1" aria-label="Motivo de decisión">${reasons.map((x) => `<option ${a.reason === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select><small class="audit-stamp">${esc(a.decision || "Pendiente")}${a.updated_at ? ` · ${esc(a.updated_at.slice(0, 10))}` : ""}</small>` : ""; } },
       })}</div>`;
-    const decisions = {};
+    el.querySelectorAll("tbody tr").forEach((tr, i) => {
+      const state = audit[rows[i].payment_id];
+      if (state && state.decision === "ACEPTADA") tr.classList.add("accepted");
+      if (state && state.decision === "RECHAZADA") tr.classList.add("rejected");
+    });
+    const actorInput = $("#audit-actor");
+    if (actorInput) actorInput.addEventListener("change", () => { try { localStorage.setItem("billpay:operator", actorInput.value.trim()); } catch (_) {} });
     el.querySelector("tbody").onclick = (e) => {
       const b = e.target.closest("button[data-a]"); if (!b) return;
       const tr = b.closest("tr"); const i = +tr.dataset.i;
-      decisions[i] = b.dataset.a === "ok" ? "ACCEPTED" : "REJECTED";
-      tr.className = decisions[i] === "ACCEPTED" ? "accepted" : "rejected";
+      const current = readAudit();
+      current[rows[i].payment_id] = { decision: b.dataset.a === "ok" ? "ACEPTADA" : "RECHAZADA",
+        reason: tr.querySelector(".audit-reason")?.value || "", actor: actorInput ? actorInput.value.trim() : "", updated_at: new Date().toISOString() };
+      try { localStorage.setItem(auditKey, JSON.stringify(current)); } catch (_) { notice("No se pudo guardar en este navegador. Exporte la bitácora antes de salir.", true); }
+      tr.className = current[rows[i].payment_id].decision === "ACEPTADA" ? "accepted" : "rejected";
+      const stamp = tr.querySelector(".audit-stamp"); if (stamp) stamp.textContent = `${current[rows[i].payment_id].decision} · ${current[rows[i].payment_id].updated_at.slice(0, 10)}`;
+    };
+    el.querySelector("tbody").onchange = (e) => {
+      const control = e.target.closest(".audit-reason"); if (!control) return;
+      const tr = control.closest("tr"), row = rows[+tr.dataset.i], current = readAudit();
+      current[row.payment_id] = { ...(current[row.payment_id] || {}), reason: control.value,
+        actor: actorInput ? actorInput.value.trim() : "", updated_at: new Date().toISOString() };
+      try { localStorage.setItem(auditKey, JSON.stringify(current)); } catch (_) { notice("No se pudo guardar en este navegador. Exporte la bitácora antes de salir.", true); }
     };
     $("#sugg-export").onclick = () => {
-      const lines = [cols.concat(["decision"]).join(",")].concat(rows.map((r, i) =>
-        cols.map((c) => csvCell(r[c])).concat([decisions[i] || (r.link_status === "UNLINKED" ? "PENDING" : "")]).join(",")));
-      download(`${cid}_link_decisions.csv`, lines.join("\n"));
+      const current = readAudit(); const headers = cols.concat(["decision", "reviewed_by", "reviewed_at"]);
+      const headersWithReason = headers.concat(["decision_reason"]);
+      const lines = [headersWithReason.join(",")].concat(rows.map((r) => {
+        const a = current[r.payment_id] || {};
+        return cols.map((c) => csvCell(r[c])).concat([csvCell(a.decision || "PENDIENTE"), csvCell(a.actor || ""), csvCell(a.updated_at || ""), csvCell(a.reason || "")]).join(",");
+      }));
+      download(`${cid}_bitacora_conciliacion.csv`, lines.join("\n"));
     };
   } catch (e) { el.innerHTML = `<h2>Suggested links</h2><p class="muted">${esc(e.message)}</p>`; }
 }
@@ -274,9 +582,10 @@ function download(name, text) {
 async function renderAtRisk() {
   const rows = await api("/api/atrisk");
   const list = Array.isArray(rows) ? rows : rows.rows || [];
-  const cols = ["company_id", "employee_band", "finance_team_size", "erp_type", "main_provider", "unlinked_q1", "unlinked_q2", "unlinked_count_q2", "est_minutes_month", "contribution_3m_mxn", "bulk_per_file_q1", "bulk_per_file_q2", "open_suggestions_high", "risk_flags", "suggested_action"];
+  // The action CS takes goes right after the company: it is the point of the list.
+  const cols = ["company_id", "suggested_action", "contribution_3m_mxn", "unlinked_q2", "unlinked_q1", "est_minutes_month", "risk_flags", "finance_team_size", "employee_band", "main_provider", "erp_type", "unlinked_count_q2", "bulk_per_file_q1", "bulk_per_file_q2", "open_suggestions_high"];
   const pct = (v) => (v == null || v === "" ? "–" : (Number(v) <= 1 ? fmtPct(v) : Number(v).toFixed(0) + "%"));
-  $("#atrisk-table").innerHTML = table(list, cols, { rowClass: "clickable",
+  $("#atrisk-table").innerHTML = table(list, cols, { rowClass: "clickable", cellClass: { suggested_action: "wrap action-cell" },
     num: ["finance_team_size", "unlinked_q1", "unlinked_q2", "unlinked_count_q2", "est_minutes_month", "contribution_3m_mxn", "bulk_per_file_q1", "bulk_per_file_q2", "open_suggestions_high"],
     format: { unlinked_q1: pct, unlinked_q2: pct, contribution_3m_mxn: (v) => fmtInt(v), est_minutes_month: (v) => fmtInt(v), risk_flags: (v) => esc(Array.isArray(v) ? v.join(", ") : v) } }).replace(/^<table>|<\/table>$/g, "");
   $("#atrisk-table").onclick = (e) => { const tr = e.target.closest("tr[data-i]"); if (tr) openCompany(list[+tr.dataset.i].company_id); };
@@ -290,22 +599,27 @@ const nice = (k, v) => {
   return Number.isInteger(v) ? fmtInt(v) : v.toLocaleString("en-US", { maximumFractionDigits: 1 });
 };
 async function renderEvals() {
-  $("#evals").innerHTML = '<p class="muted">Running the backtest (first time takes a few seconds)…</p>';
+  $("#eval-summary").innerHTML = '<div class="loading-line">Ejecutando replay de conciliaciones…</div>';
   const r = await api("/api/evals");
-  const scalars = {}; const tables = [];
-  Object.entries(r).forEach(([k, v]) => { if (v && typeof v === "object") tables.push([k, v]); else scalars[k] = nice(k, v); });
-  let html = `<div class="notice">Read with care: ${fmtInt(r.companies_with_repeated_amounts)} companies have two open invoices with the same amount, so every replayed payment had one candidate. The score shows the information to link these payments was always there; today's matcher misses them because it tries once, before Provider A's per-payment detail arrives. Real books with repeated amounts will score lower.</div>`;
-  html += kv(scalars);
-  tables.forEach(([k, v]) => {
-    let rows = Array.isArray(v) ? v : Object.entries(v).map(([key, val]) => (val && typeof val === "object" ? { segment: key, ...val } : { key, value: val }));
-    rows = rows.map((row) => Object.fromEntries(Object.entries(row).map(([c, x]) => [c, nice(c, x)])));
-    html += `<h3>${esc(k)}</h3><div class="table-wrap">${table(rows)}</div>`;
-  });
-  $("#evals").innerHTML = html;
+  $("#eval-summary").innerHTML = [
+    ["Pagos en replay", fmtInt(r.n_payments), "links manuales ocultos"],
+    ["Precisión top 1", fmtPct(r.precision_at_1, 1), "en este paquete"],
+    ["Cobertura", fmtPct(r.coverage, 1), "pagos con propuesta"],
+    ["Confianza alta", fmtPct(r.high_share, 1), "de las propuestas"],
+  ].map(([label,value,sub]) => `<div class="eval-kpi"><span>${esc(label)}</span><strong>${value}</strong><small>${esc(sub)}</small></div>`).join("");
+  const series = [
+    { name: "Precisión top 1", color: "var(--series-1)", points: r.tuning_grid.map((x) => [x.window_days, x.precision_at_1 * 100]) },
+    { name: "Cobertura", color: "var(--series-3)", dash: true, points: r.tuning_grid.map((x) => [x.window_days, x.coverage * 100]) },
+  ];
+  lineChart($("#eval-chart"), series, { label: "Precisión y cobertura del sugeridor por ventana de búsqueda", xStep: 7, markerX: r.params.window_days, markerLabel: "Configuración usada" });
+  $("#eval-holdout").innerHTML = `<div class="holdout-split"><div><strong>${fmtInt(r.holdout.tune_even_ids.n_payments)}</strong><span>pagos de ajuste</span><b>${fmtPct(r.holdout.tune_even_ids.precision_at_1,1)} precisión</b></div><div class="split-mark">→</div><div><strong>${fmtInt(r.holdout.report_odd_ids.n_payments)}</strong><span>pagos fuera de muestra</span><b>${fmtPct(r.holdout.report_odd_ids.precision_at_1,1)} precisión</b></div></div><p>La separación es por ID par/impar, no por tiempo. Es útil como comprobación de implementación, pero no sustituye una evaluación en libros con más competencia entre facturas.</p>`;
+  $("#eval-caveats").innerHTML = `<div class="evidence-stat"><strong>${fmtInt(r.companies_with_repeated_amounts)}</strong><span>compañías con facturas abiertas repetidas por importe</span></div><p>En este paquete, los ${fmtInt(r.n_payments)} pagos del replay tenían un solo candidato. Por eso el 100% no demuestra que el ranking resuelva ambigüedades.</p><p>La prueba sí confirma que la referencia para ligar pagos existe y respalda probar el reintento cuando llega el detalle tardío de Proveedor A.</p>`;
+  const groups = Object.entries(r.by_kind || {}).map(([name, x]) => ({ segment: name, n_payments: x.n_payments, high_share: x.high_share, precision: x.precision_at_1 }));
+  $("#evals").innerHTML = `<div class="notice">El score perfecto es específico de este paquete: úsalo para verificar la lógica del replay, no como promesa de precisión en producción.</div><h3>Detalle por tipo de propuesta</h3><div class="table-wrap">${table(groups, ["segment", "n_payments", "high_share", "precision"], { format: { segment: (v) => esc(({ SINGLE_EXACT: "Importe exacto", MULTI_INVOICE: "Varias facturas", PARTIAL: "Pago parcial" })[v] || v), high_share: (v) => fmtPct(v,1), precision: (v) => fmtPct(v,1) } })}</div><h3>Resultado del conjunto</h3>${kv({ "Tiempo manual potencial en la muestra": `${fmtInt(r.minutes_saved_total)} min`, "Precisión cuando hay propuesta": fmtPct(r.precision_at_1_when_suggested,1), "Recall top 3": fmtPct(r.recall_at_3,1), "Tiempo medio por liga manual": `${Number(r.minutes_per_link).toFixed(1)} min` })}`;
 }
 
 /* ---------- tabs, upload ---------- */
-const RENDER = { overview: renderOverview, review: renderReview, company: () => {}, atrisk: renderAtRisk, evals: renderEvals };
+const RENDER = { overview: renderOverview, review: renderReview, company: () => {}, atrisk: renderAtRisk, quality: renderQuality, experiment: renderExperiment, evals: renderEvals };
 function selectTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + name; });
@@ -314,9 +628,12 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
   selectTab(b.dataset.tab);
   Promise.resolve(RENDER[b.dataset.tab]()).catch((e) => notice(e.message, true));
 }));
-$("#f-search").addEventListener("input", drawReview);
-$("#f-state").addEventListener("change", drawReview);
-$("#f-offer").addEventListener("change", drawReview);
+$("#f-search").addEventListener("input", () => { REVIEW_PAGE = 0; drawReview(); });
+["#f-state", "#f-offer", "#f-channel", "#f-size", "#f-sort"].forEach((id) => $(id).addEventListener("change", () => { REVIEW_PAGE = 0; drawReview(); }));
+$("#review-prev").addEventListener("click", () => { REVIEW_PAGE = Math.max(0, REVIEW_PAGE - 1); drawReview(); });
+$("#review-next").addEventListener("click", () => { REVIEW_PAGE += 1; drawReview(); });
+$("#story-review").addEventListener("click", () => openReviewState("LAPSED"));
+$("#curve-mode").addEventListener("change", () => renderCurve());
 $("#company-form").addEventListener("submit", (e) => { e.preventDefault(); const v = $("#company-id").value.trim().toUpperCase(); if (v) renderCompany(v); });
 $("#interviewed").innerHTML = Object.entries(INTERVIEWS).map(([c, e]) => `<a href="#" data-c="${c}">${e}</a>`).join(" · ");
 $("#interviewed").onclick = (e) => { const a = e.target.closest("a[data-c]"); if (a) { e.preventDefault(); openCompany(a.dataset.c); } };
@@ -332,16 +649,141 @@ function setDataset(key, label) {
 }
 $("#zip").addEventListener("change", async (e) => {
   const f = e.target.files[0]; if (!f) return;
-  notice("Uploading and reviewing " + f.name + "…");
+  notice("Cargando y revisando " + f.name + "…");
   try {
     const res = await fetch("/api/upload", { method: "POST", headers: { "Content-Type": "application/zip" }, body: f });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || res.statusText);
-    notice(`Reviewed ${f.name}: ${body.companies} companies. Every tab now shows this dataset; it lives in memory only.`);
-    setDataset(body.ds, "upload: " + f.name);
-  } catch (err) { notice("Upload rejected: " + err.message, true); }
+    notice(`Listo: ${f.name}, ${body.companies} compañías. Los datos cargados viven solo en memoria.`);
+    setDataset(body.ds, "ZIP: " + f.name);
+  } catch (err) { notice("No se pudo cargar el ZIP: " + err.message, true); }
   e.target.value = "";
 });
 $("#ds-reset").addEventListener("click", () => { notice(""); setDataset("default", "packet"); });
 
 renderOverview().catch((e) => notice(e.message, true));
+populateCompanyList().catch(() => {});
+
+
+/* ===== Preferences: language (ES/EN) and theme (light/dark) ===== */
+function currentTab() {
+  const b = document.querySelector('.tabs button[aria-selected="true"]');
+  return b ? b.dataset.tab : "overview";
+}
+function applyLanguage() {
+  document.documentElement.setAttribute("lang", LANG);
+  document.querySelectorAll(".seg button[data-lang]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.lang === LANG)));
+  if (typeof window.translateTree === "function") window.translateTree(document.body, LANG);
+  document.title = LANG === "en" ? "Clara · Retention radar" : "Clara · Radar de retención";
+}
+function setLanguage(lang) {
+  if (lang === LANG) return;
+  LANG = lang;
+  try { localStorage.setItem("bp.lang", lang); } catch (_) {}
+  const tab = currentTab();
+  const done = tab === "company" && CURRENT_CID ? renderCompany(CURRENT_CID) : Promise.resolve(RENDER[tab] && RENDER[tab]());
+  Promise.resolve(done).catch((e) => notice(e.message, true)).finally(applyLanguage);
+  applyLanguage();
+}
+document.querySelectorAll(".seg button[data-lang]").forEach((b) => b.addEventListener("click", () => setLanguage(b.dataset.lang)));
+if (typeof window.observeTranslations === "function") window.observeTranslations(document.body, () => LANG);
+applyLanguage();
+
+function setTheme(theme) {
+  document.documentElement.setAttribute("data-theme", theme);
+  try { localStorage.setItem("bp.theme", theme); } catch (_) {}
+  const b = $("#theme-btn");
+  if (b) { const label = theme === "dark" ? "Modo claro" : "Modo oscuro"; b.setAttribute("aria-label", label); b.title = label; }
+}
+$("#theme-btn").addEventListener("click", () => setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark"));
+setTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
+
+/* ===== Portfolio copilot (Claude when configured; deterministic answer otherwise) ===== */
+const CHAT = [];          // [{role, content}] sent back as history (max 8 turns)
+let CHAT_BUSY = false;
+function mdLite(text) {
+  // Minimal, escape-first formatting: paragraphs and "- " bullets. No HTML from the model.
+  const lines = esc(text).split("\n");
+  let html = "", inList = false;
+  lines.forEach((l) => {
+    const m = l.match(/^\s*[-•*]\s+(.*)$/);
+    if (m) { if (!inList) { html += "<ul>"; inList = true; } html += `<li>${m[1].replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</li>`; return; }
+    if (inList) { html += "</ul>"; inList = false; }
+    if (l.trim()) html += `<p>${l.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</p>`;
+  });
+  return html + (inList ? "</ul>" : "");
+}
+function chatBubble(role, html, cls) {
+  const chat = $("#chat");
+  const empty = chat.querySelector(".chat-empty"); if (empty) empty.remove();
+  const div = document.createElement("div");
+  div.className = `msg ${role}${cls ? " " + cls : ""}`;
+  div.setAttribute("data-no-i18n", "");   // the conversation stays as written; the answer already comes in LANG
+  div.innerHTML = html;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+async function copilotStatusLine() {
+  const st = await api("/api/copilot/status").catch(() => null);
+  const p = st && st.portfolio;
+  $("#copilot-mode").textContent = p && p.enabled
+    ? `IA activa · ${p.model} · contexto: ${CURRENT_CID || "toda la cartera"}`
+    : `Sin clave de IA: respuestas deterministas desde los datos · contexto: ${CURRENT_CID || "toda la cartera"}`;
+}
+function openCopilot() {
+  $("#copilot").hidden = false;
+  document.body.classList.add("drawer-open");
+  copilotStatusLine();
+  $("#ask").focus();
+}
+function closeCopilot() { $("#copilot").hidden = true; document.body.classList.remove("drawer-open"); }
+async function askCopilot(question, mode) {
+  if (CHAT_BUSY) return;
+  mode = mode || "chat";
+  if (mode === "explain_company" && !CURRENT_CID) return;
+  const shown = mode === "explain_company" ? (LANG === "en" ? `Explain ${CURRENT_CID}` : `Explícame ${CURRENT_CID}`) : question;
+  if (!shown) return;
+  CHAT_BUSY = true; $("#ask-send").disabled = true;
+  chatBubble("user", esc(shown));
+  const bot = chatBubble("bot", "", "typing");
+  let text = "", source = "", model = "";
+  try {
+    const qs = [DS === "default" ? "" : `ds=${encodeURIComponent(DS)}`, LANG === "en" ? "lang=en" : ""].filter(Boolean).join("&");
+    const res = await fetch("/api/copilot/ask" + (qs ? "?" + qs : ""), {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: mode === "chat" ? question : "", mode, company_id: CURRENT_CID, lang: LANG, history: CHAT.slice(-8) }),
+    });
+    if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.error || res.statusText); }
+    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    for (;;) {
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let nl;
+      while ((nl = buf.indexOf("\n")) >= 0) {
+        const lineText = buf.slice(0, nl); buf = buf.slice(nl + 1);
+        if (!lineText.trim()) continue;
+        const ev = JSON.parse(lineText);
+        if (ev.t) { text += ev.t; bot.innerHTML = mdLite(text); $("#chat").scrollTop = $("#chat").scrollHeight; }
+        if (ev.error) throw new Error(ev.error);
+        if (ev.done) { source = ev.source; model = ev.model || ""; }
+      }
+    }
+    bot.classList.remove("typing");
+    bot.insertAdjacentHTML("beforeend", `<span class="src">${source === "ai" ? (LANG === "en" ? `AI-generated (${esc(model)}) from the app's data · check numbers in their view` : `Generado por IA (${esc(model)}) con los datos de la app · verifica los números en su vista`) : (LANG === "en" ? "Deterministic answer (no AI) · from the data" : "Respuesta determinista (sin IA) · desde los datos")}</span>`);
+    CHAT.push({ role: "user", content: mode === "chat" ? question : `Explica ${CURRENT_CID}` }, { role: "assistant", content: text });
+    while (CHAT.length > 8) CHAT.splice(0, 2);
+  } catch (e) {
+    bot.classList.remove("typing"); bot.classList.add("err");
+    bot.textContent = (LANG === "en" ? "Could not answer: " : "No pude responder: ") + e.message;
+  } finally { CHAT_BUSY = false; $("#ask-send").disabled = false; }
+}
+$("#copilot-btn").addEventListener("click", () => ($("#copilot").hidden ? openCopilot() : closeCopilot()));
+$("#copilot-close").addEventListener("click", closeCopilot);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("#copilot").hidden) closeCopilot(); });
+$("#chips").addEventListener("click", (e) => {
+  const c = e.target.closest(".chip"); if (!c) return;
+  if (c.dataset.mode === "explain_company") askCopilot("", "explain_company"); else askCopilot(c.dataset.q, "chat");
+});
+$("#composer").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#ask").value.trim(); if (!q) return; $("#ask").value = ""; askCopilot(q, "chat"); });
+$("#ask").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#composer").requestSubmit(); } });

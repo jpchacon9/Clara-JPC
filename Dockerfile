@@ -1,11 +1,14 @@
-# Prod image for EasyPanel. Standard library only: nothing to pip install.
-FROM python:3.9-slim
+# Prod image for EasyPanel. The app itself is standard library only (and runs on 3.9+).
+# The one optional package is the Anthropic SDK for the portfolio copilot; without
+# ANTHROPIC_API_KEY the copilot answers deterministically and nothing calls out.
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PORT=8000
 
-RUN useradd --create-home --uid 10001 app
+RUN pip install --no-cache-dir "anthropic==2.20.0" \
+ && useradd --create-home --uid 10001 app
 WORKDIR /app
 COPY --chown=root:root billpay/ billpay/
 COPY --chown=root:root data/ data/

@@ -1,94 +1,168 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>BillPay Mexico · company review</title>
+  <meta name="theme-color" content="#f3f0e8">
+  <meta name="description" content="Revisión de retención, conciliación y calidad de datos de BillPay México.">
+  <title>Clara · Radar de retención</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/prefs.js"></script>
 </head>
 <body class="viz-root">
+  <a class="skip-link" href="#workspace">Saltar al contenido</a>
   <header class="top">
-    <div class="brand">
-      <strong>BillPay Mexico</strong>
-      <span class="muted">company review · cut 5 Jul 2026 23:59:59</span>
+    <div class="masthead">
+      <div class="brand-mark" aria-label="Clara">CLARA</div>
+      <div class="brand-copy"><strong>BillPay</strong><span>CASO DE PRODUCTO <b>·</b> MÉXICO</span></div>
     </div>
+      <div class="top-context"><span class="live-mark"></span><span>corte de datos</span><strong>05 JUL 2026</strong></div>
     <div class="dataset">
-      <span id="ds-label" class="pill">packet</span>
-      <label class="btn" for="zip">Run on new data (ZIP)</label>
+      <span id="ds-label" class="pill">Paquete del caso</span>
+      <label class="btn btn-quiet" for="zip">Cargar datos</label>
       <input id="zip" type="file" accept=".zip,application/zip" hidden>
-      <button id="ds-reset" class="btn ghost" hidden>Back to packet</button>
+      <button id="ds-reset" class="btn btn-quiet" hidden>Restaurar caso</button>
+    </div>
+    <div class="prefs">
+      <div class="seg" role="group" aria-label="Idioma">
+        <button type="button" data-lang="es" aria-pressed="true">ES</button>
+        <button type="button" data-lang="en" aria-pressed="false">EN</button>
+      </div>
+      <button type="button" class="icon-btn" id="theme-btn" aria-label="Modo oscuro" title="Modo oscuro">
+        <svg class="i-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16 12.5A6.5 6.5 0 0 1 7.5 4a6.5 6.5 0 1 0 8.5 8.5z"/></svg>
+        <svg class="i-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"/></svg>
+      </button>
+      <button type="button" class="btn btn-dark copilot-open" id="copilot-btn"><span aria-hidden="true">✳</span> Copiloto de cartera</button>
     </div>
   </header>
 
-  <nav class="tabs" role="tablist">
-    <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
-    <button role="tab" data-tab="review">Review</button>
-    <button role="tab" data-tab="company">Company</button>
-    <button role="tab" data-tab="atrisk">At-risk</button>
-    <button role="tab" data-tab="evals">Evals</button>
+  <nav class="tabs" role="tablist" aria-label="Vistas de cartera">
+    <button role="tab" data-tab="overview" aria-controls="tab-overview" aria-selected="true">01 <span>Panorama</span></button>
+    <button role="tab" data-tab="review" aria-controls="tab-review">02 <span>Compañías</span></button>
+    <button role="tab" data-tab="company" aria-controls="tab-company">03 <span>Ficha</span></button>
+    <button role="tab" data-tab="atrisk" aria-controls="tab-atrisk">04 <span>Prioridad CS</span></button>
+    <button role="tab" data-tab="quality" aria-controls="tab-quality">05 <span>Cobertura</span></button>
+    <button role="tab" data-tab="experiment" aria-controls="tab-experiment">06 <span>Experimento</span></button>
+    <button role="tab" data-tab="evals" aria-controls="tab-evals">07 <span>Evaluación</span></button>
+    <a class="download-link" id="dl-review" href="/api/review.csv" download>↓ <span>Exportar review</span></a>
   </nav>
 
-  <main>
-    <div id="notice" class="notice" hidden></div>
+  <main id="workspace" class="workspace">
+    <div id="notice" class="notice" hidden role="status"></div>
 
-    <section id="tab-overview" class="tab">
-      <div id="tiles" class="tiles"></div>
-      <div class="card">
-        <h2>Retention state, all companies</h2>
-        <p class="muted">The five states of <code>company_review.csv</code>. The dashboard calls "inactive" everything that did not pay in 30 days; only LAPSED is a company that still has bills and pays them elsewhere.</p>
-        <div id="state-bar"></div>
+      <section id="tab-overview" class="tab overview" role="tabpanel" tabindex="0" aria-label="Panorama de cartera">
+      <div class="story-hero">
+        <div class="hero-rate"><span id="hero-rate">—</span><small>PÉRDIDA REAL<br>DE LAS MADURAS</small></div>
+        <div class="hero-copy"><p class="eyebrow">LECTURA DE CARTERA <span>/</span> CORTE 05 JUL 2026</p>
+          <h1 id="hero-title">El tablero confunde inactividad con abandono.</h1>
+          <p id="hero-lead">La pérdida existe, pero es mucho menor que la señal de “sin pago en 30 días”.</p>
+          <div class="hero-facts" id="hero-facts"></div>
+        </div>
+        <div class="hero-side"><span>REGLA DE LECTURA</span><p>Solo contamos como pérdida a quien tenía obligaciones, Clara podía verlas y dejó de pagar por BillPay.</p><button class="text-action" id="story-review">Explorar las compañías <span>↗</span></button></div>
       </div>
-      <div class="card">
-        <h2>Retention curve: dashboard vs corrected</h2>
-        <p class="muted" id="curve-note"></p>
-        <div id="curve"></div>
+      <section class="story-panel"><div class="story-panel-head"><div><p class="eyebrow">DE “INACTIVAS” A PÉRDIDA REAL</p><h2 id="story-panel-title">El tablero marca inactividad.<br>La regla muestra la pérdida real.</h2></div><p class="story-instruction">Selecciona un segmento para abrir esas compañías.</p></div>
+        <div id="inactivity-chart" class="inactivity-chart"></div><div id="inactivity-legend" class="inactivity-legend"></div>
+      </section>
+      <section class="decision-story" aria-labelledby="decision-title">
+        <div class="decision-intro"><p class="eyebrow">DEL DIAGNÓSTICO A LA APUESTA</p><h2 id="decision-title">El pago llega.<br>El detalle, después.</h2><p>Hay una oportunidad de reducir la fricción en conciliación. Si esa mejora retiene compañías, todavía hay que medirlo.</p><span class="source-stamp">HECHO DEL CASO · ANEXO 5</span></div>
+        <div class="mechanism-panel">
+          <div class="mechanism-heading"><span>HOY · PROVEEDOR A</span><span>DETALLE POR TRANSFERENCIA: +1 DÍA</span></div>
+          <ol class="payment-sequence">
+            <li><b>01</b><strong>Archivo masivo</strong><span>El pago sale sin UUID de factura.</span></li>
+            <li><b>02</b><strong>Confirmación</strong><span>El banco confirma el SPEI; aún falta el detalle individual.</span></li>
+            <li><b>03</b><strong>Un intento</strong><span>El matcher no encuentra la factura y no vuelve a intentarlo.</span></li>
+            <li class="manual-step"><b>04</b><strong>Trabajo manual</strong><span>El equipo liga pagos al cierre; ~50 min por pago.</span></li>
+          </ol>
+          <div class="retry-proposal"><span class="retry-mark" aria-hidden="true">↻</span><p><b>APUESTA A ·</b> al llegar el detalle del día siguiente, reintentar el ligado. <small>No vuelve a mover ni a ejecutar el dinero.</small></p><span class="fact-tag">CAMBIO PROPUESTO</span></div>
+        </div>
+        <div class="decision-ledger">
+          <div class="bet-lead"><div><p class="eyebrow">DECISIÓN · DOS TRIMESTRES</p><h3>A busca mejorar el ligado.<br>F mide si cambia la retención.</h3></div><div class="capacity-number"><strong id="capacity-eng-used">—</strong><span>de <b id="capacity-eng-limit">—</b> semanas<br>de ingeniería</span></div></div>
+          <div class="bet-steps">
+            <article><span class="step-index">Q3</span><div><strong>Probar A etapa 1 + F</strong><p>A1 (<span id="capacity-a1">—</span> sem.): plantilla UUID y reintento. F (<span id="capacity-f">—</span>): probar migración en compañías medianas que pagan uno por uno.</p></div><b id="capacity-q3">— sem.</b></article>
+            <article><span class="step-index">SEM. 10</span><div><strong>Leer la señal, no asumir causalidad</strong><p>Comparar retención a 60 días entre tratamiento y control. <span id="decision-sample-note">Piloto pequeño; no es una prueba concluyente.</span></p></div><b id="decision-sample">— / —</b></article>
+            <article><span class="step-index">Q4</span><div><strong>Escalar solo si pasa los límites</strong><p>Etapa 2: pagos parciales y varias facturas. Sin señal de retención, detener y reasignar esas <span id="capacity-stage2">—</span> semanas a B.</p></div><b id="capacity-q4">— sem.</b></article>
+          </div>
+          <div class="investment-compare"><div class="investment-intro"><span>ECONOMÍA DEL CASO BASE</span><p>La elección no se decide por el primer año.</p></div><div class="investment-grid"><div class="investment-head"><span></span><span>12 MESES</span><span>24 MESES</span></div><div class="investment-row"><strong>A + F · Retención</strong><b id="invest-af-12">—</b><b id="invest-af-24">—</b></div><div class="investment-row"><strong>C · Cobranza</strong><b id="invest-c-12">—</b><b id="invest-c-24">—</b></div></div><p id="invest-assumption" class="investment-caveat">Caso base: el supuesto de mejora de retención todavía debe probarse.</p></div>
+          <div class="guardrails"><span><i></i>Señal primaria: retención a 60 días</span><span><i></i>Guardrail del template UUID: menos de 5% sin ligar</span><span><i></i>La decisión final queda en manos del equipo</span></div>
+          <div class="buyer-map"><div><span>QUIÉN COMPRA Y OPERA</span><p><b>Pequeña:</b> decide la dueña.<br><b>Mediana:</b> compra el controller; opera Cuentas por Pagar.</p></div><div><span>POR QUÉ BILLPAY</span><p>El banco mueve dinero en lote, el ERP reconcilia. BillPay combina pago y crédito con bandeja de facturas; conservar al equipo exige que el cierre no añada trabajo.</p></div></div>
+          <div class="capacity-foot"><span>DISEÑO <b id="capacity-design">—</b></span><span>CUSTOMER SUCCESS <b id="capacity-cs">—</b></span><span>EXTERNOS <b id="capacity-external">—</b></span><span>INGENIERÍA EN RESERVA <b id="capacity-buffer">—</b></span></div>
+          <p class="decision-source">Fuentes del caso: Anexos 5–7 y memo. La asignación histórica de la app no es un experimento ya ejecutado.</p>
+        </div>
+      </section>
+      <div class="overview-grid">
+        <article class="panel curve-panel"><div class="panel-head"><div><p class="eyebrow">RETENCIÓN POR COHORTE</p><h2>La caída coincide con el fin de la oferta</h2></div><label class="chart-select">VER<select id="curve-mode" aria-label="Vista de la curva"><option value="offer">Con oferta vs. sin oferta</option><option value="window">Ventana de 30 vs. 60 días</option><option value="dashboard">Definición del tablero</option></select></label></div>
+          <p class="muted" id="curve-note"></p><div id="curve"></div>
+        </article>
+        <article class="panel state-panel"><div class="panel-head"><div><p class="eyebrow">COMPOSICIÓN</p><h2 id="portfolio-title">Las 1,200 compañías</h2></div></div><div id="state-bar"></div><p class="state-explainer">Los estados se calculan con las reglas del Anexo 1. Sin modelo ni predicción.</p></article>
       </div>
-      <div class="card">
-        <h2>Key findings</h2>
-        <div id="findings"></div>
-      </div>
+      <details class="evidence-drawer"><summary>Ver las señales, cifras y límites que respaldan la decisión</summary><article class="findings-panel"><div class="findings-heading"><p class="eyebrow">EVIDENCIA DEL PAQUETE</p><h2>La fricción aparece<br>antes de la baja.</h2></div><div id="findings" class="findings-list"></div></article></details>
     </section>
 
-    <section id="tab-review" class="tab" hidden>
-      <div class="filters">
-        <input id="f-search" type="search" placeholder="Search company id">
-        <select id="f-state"><option value="">All states</option></select>
-        <select id="f-offer"><option value="">Offer: all</option><option value="FIN0_120">FIN0_120</option><option value="-">No offer</option></select>
-        <a class="btn" id="dl-review" href="/api/review.csv">Download company_review.csv</a>
-      </div>
-      <p class="muted" id="review-count"></p>
-      <div class="table-wrap"><table id="review-table"></table></div>
+    <section id="tab-review" class="tab" role="tabpanel" tabindex="0" aria-label="Revisión de compañías" hidden>
+      <div class="page-title"><p class="eyebrow">ANEXO 1 <span>/</span> <span id="review-total-label">1,200 COMPAÑÍAS</span></p><h1>Revisión individual</h1><p>El estado y las cuatro métricas, con la regla que las produjo.</p></div>
+      <div class="filters review-filters"><input id="f-search" type="search" placeholder="Buscar por ID…" aria-label="Buscar compañía">
+        <select id="f-state" aria-label="Filtrar estado"><option value="">Todos los estados</option></select>
+        <select id="f-offer" aria-label="Filtrar oferta"><option value="">Con y sin oferta</option><option value="FIN0_120">FIN0_120</option><option value="-">Sin oferta</option></select>
+        <select id="f-channel" aria-label="Filtrar canal"><option value="">Todos los canales</option></select>
+        <select id="f-size" aria-label="Filtrar tamaño"><option value="">Todos los tamaños</option><option value="mid">Mediana · equipo 3+</option><option value="small">Chica · equipo 1–2</option></select>
+        <select id="f-sort" aria-label="Ordenar compañías"><option value="id">Ordenar por ID</option><option value="contribution">Mayor contribución</option><option value="billpay">Mayor share BillPay</option><option value="unlinked">Mayor share sin auto-match</option></select></div>
+      <p class="muted count-line" id="review-count"></p><div class="table-wrap"><table id="review-table"></table></div><div class="pager"><button class="btn btn-quiet" id="review-prev">← Anterior</button><span id="review-page"></span><button class="btn btn-quiet" id="review-next">Siguiente →</button></div>
     </section>
 
-    <section id="tab-company" class="tab" hidden>
-      <form id="company-form" class="filters">
-        <input id="company-id" placeholder="CMP-10749" autocomplete="off" list="company-list">
-        <datalist id="company-list"></datalist>
-        <button class="btn" type="submit">Show story</button>
-        <span class="muted">Interviewed: <span id="interviewed"></span></span>
-      </form>
+    <section id="tab-company" class="tab" role="tabpanel" tabindex="0" aria-label="Ficha de compañía" hidden>
+      <div class="page-title"><p class="eyebrow">HISTORIA DE CUENTA</p><h1>Una compañía, en contexto.</h1><p>Busca un ID para leer su evolución y revisar sugerencias de conciliación.</p></div>
+      <form id="company-form" class="filters company-search"><input id="company-id" placeholder="CMP-10749" autocomplete="off" list="company-list" aria-label="ID de compañía"><datalist id="company-list"></datalist><button class="btn btn-dark" type="submit">Abrir ficha <span>↗</span></button><span class="interview-links">ENTREVISTAS <span id="interviewed"></span></span></form>
       <div id="company-out"></div>
+      <p class="copilot-privacy">Cuando pides una explicación, se envía a OpenAI la pregunta que escribes y métricas agregadas de esta ficha. No se envían nombres ni IDs de compañías, pagos o facturas. La clave permanece en el servidor.</p>
     </section>
 
-    <section id="tab-atrisk" class="tab" hidden>
-      <div class="card">
-        <h2>Active companies drowning in unlinked payments</h2>
-        <p class="muted">For Customer Success: mid-size companies still paying through BillPay whose payments are not being linked to invoices. They are the profile that lapsed most in 2025. Open one to review the suggested links with the customer before month-end close.</p>
-        <div class="filters"><a class="btn" id="dl-atrisk" href="#">Download CSV</a></div>
-        <div class="table-wrap"><table id="atrisk-table"></table></div>
-      </div>
+    <section id="tab-atrisk" class="tab" role="tabpanel" tabindex="0" aria-label="Prioridad de Customer Success" hidden>
+      <div class="page-title"><p class="eyebrow">CUSTOMER SUCCESS <span>/</span> ORDENADO POR VALOR EN RIESGO</p><h1>Qué cuenta atender primero.</h1><p>Compañías activas de tamaño medio (equipo de finanzas de 3 o más, o 51+ empleados) con señales de fricción en conciliación. La prioridad es contribución × fricción: una regla operativa, no una probabilidad de abandono.</p></div>
+      <article class="panel"><div class="panel-head"><div><p class="eyebrow">COLA DE TRABAJO</p><h2>Antes del próximo cierre</h2></div><a class="btn btn-quiet" id="dl-atrisk" href="#">Descargar CSV</a></div><div class="table-wrap"><table id="atrisk-table"></table></div></article>
     </section>
 
-    <section id="tab-evals" class="tab" hidden>
-      <div class="card">
-        <h2>Match suggester backtest</h2>
-        <p class="muted">Ground truth: links customers made by hand in the matching screen. Each payment's own links are hidden before suggesting. Deterministic, no model.</p>
-        <div id="evals"></div>
-      </div>
+    <section id="tab-quality" class="tab" role="tabpanel" tabindex="0" aria-label="Calidad y cobertura de datos" hidden>
+      <div class="page-title"><p class="eyebrow">CONFIANZA EN LOS DATOS</p><h1>Qué vemos y qué falta.</h1><p>La cobertura condiciona qué estados pueden juzgarse. Las advertencias del cargador quedan visibles para revisión.</p></div>
+      <div id="quality-view"></div>
     </section>
+
+    <section id="tab-experiment" class="tab" role="tabpanel" tabindex="0" aria-label="Diseño del experimento de retención" hidden>
+      <div class="page-title"><p class="eyebrow">APUESTA A + F <span>/</span> DISEÑO DE MEDICIÓN</p><h1>Probar antes de escalar.</h1><p>Asignación balanceada para onboarding de compañías medianas que empiezan pagando uno por uno.</p></div>
+      <div id="experiment-view"></div>
+    </section>
+
+    <section id="tab-evals" class="tab" role="tabpanel" tabindex="0" aria-label="Evaluación del sugeridor" hidden>
+      <div class="page-title"><p class="eyebrow">CONCILIACIÓN <span>/</span> CONTRA ELECCIONES HUMANAS</p><h1>¿Cuándo ayuda el sugeridor?</h1><p>Replay de pagos ligados manualmente, ocultando antes sus propias asignaciones.</p></div>
+      <div id="eval-summary" class="eval-summary"></div><article class="panel eval-panel"><div class="eval-chart-head"><div><p class="eyebrow">CALIDAD POR VENTANA</p><h2>¿Cuánto historial necesita?</h2></div><span>Replay con pagos manuales ocultos</span></div><div id="eval-chart" class="eval-chart"></div></article><div class="eval-bottom"><article class="panel"><div class="panel-head"><div><p class="eyebrow">ROBUSTEZ</p><h2>Prueba fuera de muestra</h2></div></div><div id="eval-holdout"></div></article><article class="panel"><div class="panel-head"><div><p class="eyebrow">LÍMITES DEL PAQUETE</p><h2>Qué no prueba este score</h2></div></div><div id="eval-caveats"></div></article></div><details class="eval-details"><summary>Ver desglose técnico por proveedor y tipo de sugerencia</summary><div id="evals"></div></details>
+    </section>
+    <footer class="page-foot"><span>CLARA <b>·</b> REVISIÓN DE CARTERA</span><span>Reglas deterministas <i>·</i> decisiones humanas <i>·</i> trazabilidad visible</span></footer>
   </main>
-
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <aside class="drawer" id="copilot" aria-label="Copiloto de cartera" hidden>
+    <div class="drawer-head">
+      <div>
+        <p class="eyebrow">COPILOTO DE CARTERA</p>
+        <h2>Pregúntale a los datos</h2>
+        <small id="copilot-mode">—</small>
+      </div>
+      <button type="button" class="icon-btn" id="copilot-close" aria-label="Cerrar"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button>
+    </div>
+    <div class="chat" id="chat" aria-live="polite"><p class="chat-empty">Pregunta por qué se van las compañías, a quién llamar esta semana o qué conviene decidir. Si tienes una ficha abierta, el copiloto la usa como contexto.</p></div>
+    <div class="chips" id="chips">
+      <button type="button" class="chip" data-q="¿Por qué cae la retención en el mes 5?">¿Por qué cae la retención en el mes 5?</button>
+      <button type="button" class="chip" data-q="¿A qué compañías debería llamar CS esta semana?">¿A qué compañías debería llamar CS esta semana?</button>
+      <button type="button" class="chip" data-q="¿Retención o piloto de cobranza? Dame los números.">¿Retención o piloto de cobranza? Dame los números.</button>
+      <button type="button" class="chip" data-q="¿Qué no sabe esta data?">¿Qué no sabe esta data?</button>
+      <button type="button" class="chip" data-mode="explain_company" id="chip-company" hidden>Explícame esta compañía</button>
+    </div>
+    <form class="composer" id="composer">
+      <textarea id="ask" rows="2" maxlength="800" placeholder="Pregunta sobre la cartera…"></textarea>
+      <button class="btn btn-dark" type="submit" id="ask-send">Enviar</button>
+    </form>
+    <p class="drawer-foot">Las respuestas usan solo las métricas y fichas de esta app. Las 5 columnas del review nunca las decide la IA.</p>
+  </aside>
+  <script src="/static/en.js"></script>
   <script src="/static/app.js"></script>
 </body>
 </html>

@@ -33,7 +33,7 @@ writes a partial result. Values it cannot parse are reported as warnings.
 | `python3 -m billpay atrisk --out out/at_risk.csv` | Active mid-size companies whose payments are going unlinked, with the next action for CS |
 | `python3 -m billpay analysis --out out` | Every number behind the memo: `out/analysis.json`, `out/analysis.md`, `out/interviews.md` |
 | `python3 -m billpay serve` | The web app on http://127.0.0.1:8000 |
-| `python3 -m unittest discover -s tests` | The test suite (140 tests, ~35 s) |
+| `python3 -m unittest discover -s tests` | The test suite (all of it, ~40 s) |
 
 All commands take `--data <folder>`; the default is `./data`.
 
@@ -53,12 +53,53 @@ All commands take `--data <folder>`; the default is `./data`.
 
 ## Web app
 
-`python3 -m billpay serve` starts the web app. It has five tabs:
-- **Overview:** the states, the dashboard curve against the corrected one, and the key findings.
-- **Review:** the five columns with filters and a CSV download.
-- **Company:** the story of one company plus its suggested links.
-- **At-risk.**
-- **Evals.**
+`python3 -m billpay serve` starts the web app. Its seven views are:
+- **Panorama:** a clickable breakdown of apparent inactivity, cohort curves, portfolio states, and key findings.
+- **Compañías / Ficha:** filters for state, offer, channel and team size, sortable measures, account activity, rule explanations, and link suggestions.
+- **Prioridad CS:** a deterministic worklist ranked by money at risk and payment friction.
+- **Cobertura:** row counts, source coverage periods, missing critical values, and loader warnings.
+- **Experimento:** the A/F retention protocol with a reproducible balanced historical sample plan,
+  plus the real (prospective) cohort size and the smallest effect it can detect.
+- **Evaluación:** a backtest of the suggester against links customers made by hand.
+
+Suggestion decisions and experiment follow-up fields are saved in the current browser's local
+storage and can be exported to CSV. They are not shared with other users or stored by the server.
+The sample plan is marked historical and does not estimate a treatment effect.
+
+The header has an **ES / EN** switch (Spanish by default; the server translates its generated text
+and never the five review columns) and a **light / dark** theme switch. Both are remembered in the
+browser.
+
+**Two optional AI copilots.** Neither touches the five review columns, and with no key both fall
+back to deterministic answers built from the same data, so the app still runs offline.
+
+| | Company copilot (in the company view) | Portfolio copilot (header button) |
+|---|---|---|
+| Provider | OpenAI Responses API, stdlib HTTP | Claude (Anthropic SDK, optional package) |
+| Enable with | `OPENAI_API_KEY` (`OPENAI_MODEL` overrides the default name) | `ANTHROPIC_API_KEY` (`COPILOT_MODEL`, `COPILOT_EFFORT`) |
+| Sees | one company's aggregate profile, reasons, coverage, monthly metrics; no company, payment or invoice ids | the key findings and analysis metrics, the CS worklist top 15 or the open company's story; no payment ids |
+| Answers | one explanation per click | streamed; free questions about the portfolio, "who should CS call", "retention or collections" |
+
+Both share one rate limit per client (10 questions per 10 minutes, 300 a day in total), keys stay
+in server environment variables and never reach the browser, error messages never echo provider
+text, and the models are told that data is data, not instructions. The Docker image installs the
+Anthropic SDK; the local `python3 -m billpay serve` works without it. Locally, `pip install
+anthropic` and then `ant auth login` (or set `ANTHROPIC_API_KEY`) to try the portfolio copilot
+with a live model.
+
+The overview connects the retention signal to the Provider A matching delay, then shows the A + F
+decision, its experiment guardrails, capacity use and the same-horizon comparison with collections.
+The investment figures come from the same deterministic analysis model used by the memo.
+
+### Data and integration boundaries
+
+This case app stays reproducible from the eight supplied CSVs and runs without network access.
+It does not need a bank, ERP or Clara production connection; adding one would violate the case's
+data boundary and make the demo harder to reproduce. The optional copilot is the only network call
+and runs only when an operator requests an explanation. For a real production rollout, the next
+dependency would be an authorized Clara data contract for payment status, provider detail arrival,
+invoice matching and approval state, plus Clara identity and role controls. That is a future
+integration boundary, not a third-party service to wire into this assignment.
 
 **Run on new data (ZIP)** reviews a folder you upload as a ZIP of the eight CSVs. Every tab then
 shows that dataset. It is kept in memory only.
@@ -73,7 +114,13 @@ billpay/matching.py  suggester + backtest
 billpay/atrisk.py    CS worklist
 billpay/company.py   one company's story
 billpay/analysis.py  the numbers behind the memo
-billpay/web/         stdlib HTTP server + one page (no external scripts)
+billpay/story.py     the inactive -> really lapsed breakdown
+billpay/quality.py   coverage and data-quality report
+billpay/experiment.py  A/F sample plan and prospective power
+billpay/i18n.py      Spanish for the server's generated text
+billpay/copilot.py   portfolio copilot (Claude), validation, rate limit, deterministic fallback
+billpay/openai_copilot.py  company copilot (OpenAI)
+billpay/web/         stdlib HTTP server + one page (no external scripts; en.js holds the English UI)
 tests/               unittest suite, including an independent reference implementation
 docs/                memo, assumptions, analysis, interviews, AI log
 ```

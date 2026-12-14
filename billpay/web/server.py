@@ -60,6 +60,40 @@ def _jsonable(value):
     raise TypeError(type(value).__name__)
 
 
+LANG = threading.local()   # per-request language ("es" default, "en" on ?lang=en)
+
+
+def _web_text(value):
+    """Generated server copy in the request's language (Spanish first, English on request).
+
+    The engine writes English; Spanish is produced by billpay.i18n. Translation never
+    touches ids, codes or numbers, and never the five review columns.
+    """
+    if getattr(LANG, "value", "es") == "en":
+        return value
+    from ..i18n import localize
+    return localize(value, "es")
+
+
+def _client_key(handler):
+    """Rate-limit key: the client address. Behind one reverse proxy (EasyPanel) the last
+    X-Forwarded-For entry is the one the proxy wrote; earlier entries are client-supplied.
+    The daily cap applies across all keys, so a spoofed key cannot raise the total cost."""
+    forwarded = [x.strip() for x in handler.headers.get("X-Forwarded-For", "").split(",") if x.strip()]
+    return forwarded[-1] if forwarded else handler.client_address[0]
+
+
+COPILOT_LIMIT = None
+
+
+def _copilot_limiter():
+    global COPILOT_LIMIT
+    if COPILOT_LIMIT is None:
+        from ..copilot import RateLimiter
+        COPILOT_LIMIT = RateLimiter()
+    return COPILOT_LIMIT
+
+
 class State:
     """One dataset and everything computed from it, computed lazily and cached."""
 
@@ -68,14 +102,26 @@ class State:
         self.label = label
         self.lock = threading.Lock()
         self.cache = {}
+        self.cache_locks = {}
         self.rows = review(ds)
         self.by_id = {r.company_id: r for r in self.rows}
 
     def cached(self, key, fn):
         with self.lock:
-            if key not in self.cache:
-                self.cache[key] = fn()
-            return self.cache[key]
+            if key in self.cache:
+                return self.cache[key]
+            key_lock = self.cache_locks.setdefault(key, threading.Lock())
+        # A slow first calculation (for example the matching replay) must not
+        # hold the dataset-wide lock and stall unrelated API requests.
+        with key_lock:
+            with self.lock:
+                if key in self.cache:
+                    return self.cache[key]
+            value = fn()
+            with self.lock:
+                self.cache[key] = value
+                self.cache_locks.pop(key, None)
+            return value
 
     def summary(self):
         counts = {s: sum(1 for r in self.rows if r.retention_state == s) for s in STATES}
@@ -239,6 +285,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._authorized():
             return self._deny()
         q = parse_qs(url.query)
+        LANG.value = "en" if (q.get("lang") or ["es"])[0] == "en" else "es"
         state = REGISTRY.get((q.get("ds") or ["default"])[0])
         try:
             if path in ("/", "/index.html"):
@@ -248,9 +295,18 @@ class Handler(BaseHTTPRequestHandler):
             if state is None:
                 return self._error(404, "dataset not found (uploads are kept in memory only)")
             if path == "/api/summary":
-                return self._json(state.summary())
+                return self._json(_web_text(state.summary()))
+            if path == "/api/story":
+                from ..story import portfolio_story
+                return self._json(state.cached("portfolio_story", lambda: portfolio_story(state.ds)))
+            if path == "/api/copilot/status":
+                from ..openai_copilot import status
+                from ..copilot import status as claude_status
+                out = status()                      # top level: the company copilot (OpenAI)
+                out["portfolio"] = claude_status()  # the portfolio copilot (Claude)
+                return self._json(out)
             if path == "/api/review":
-                return self._json(state.cached("review_json", state.review_json))
+                return self._json(_web_text(state.cached("review_json", state.review_json)))
             if path == "/api/review.csv":
                 return self._send(200, state.review_csv(), "text/csv; charset=utf-8",
                                   {"Content-Disposition": 'attachment; filename="company_review.csv"'})
@@ -260,21 +316,34 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/suggestions/"):
                 cid = unquote(path[len("/api/suggestions/"):]).strip().upper()
                 from ..matching import suggest_for_company
-                return self._json(suggest_for_company(state.ds, cid, ctx=self._ctx(state)))
+                return self._json(_web_text(suggest_for_company(state.ds, cid, ctx=self._ctx(state))))
             if path == "/api/atrisk":
                 from ..atrisk import at_risk
-                return self._json(state.cached(
-                    "atrisk", lambda: at_risk(state.ds, ctx=self._ctx(state))))
+                return self._json(_web_text(state.cached(
+                    "atrisk", lambda: at_risk(state.ds, ctx=self._ctx(state)))))
             if path == "/api/retention":
                 from ..analysis import retention_curves
-                return self._json(state.cached("retention", lambda: retention_curves(state.ds)))
+                return self._json(_web_text(state.cached("retention", lambda: retention_curves(state.ds))))
             if path == "/api/findings":
                 from ..analysis import key_findings
-                return self._json(state.cached("findings", lambda: key_findings(state.ds)))
+                return self._json(_web_text(state.cached("findings", lambda: key_findings(state.ds))))
+            if path == "/api/decision":
+                from ..analysis import decision_snapshot
+                return self._json(state.cached("decision_snapshot", lambda: decision_snapshot(state.ds)))
             if path == "/api/evals":
                 from ..matching import backtest
-                return self._json(state.cached(
-                    "evals", lambda: backtest(state.ds, ctx=self._ctx(state))))
+                return self._json(_web_text(state.cached(
+                    "evals", lambda: backtest(state.ds, ctx=self._ctx(state)))))
+            if path == "/api/data-quality":
+                from ..quality import report
+                return self._json(state.cached("data_quality", lambda: report(state.ds)))
+            if path == "/api/experiment/retention":
+                from ..experiment import retention_plan
+                seed = (q.get("seed") or ["clara-retention-v1"])[0][:80]
+                if seed == "clara-retention-v1":   # only the default plan is cached: any
+                    return self._json(state.cached(  # other seed would grow memory per request
+                        "experiment:" + seed, lambda: retention_plan(state.ds, seed)))
+                return self._json(retention_plan(state.ds, seed))
             return self._error(404, "not found")
         except Exception as exc:  # never leak a traceback to the browser
             sys.stderr.write("error on %s: %s: %s\n" % (path.split("/")[1:3], type(exc).__name__, exc))
@@ -294,7 +363,7 @@ class Handler(BaseHTTPRequestHandler):
         if cid not in state.by_id:
             return self._error(404, "company %s is not in this dataset" % cid[:40])
         from ..company import company_data
-        return self._json(company_data(state.ds, cid, ctx=self._ctx(state)))
+        return self._json(_web_text(company_data(state.ds, cid, ctx=self._ctx(state))))
 
     def _static(self, name):
         name = os.path.normpath(name).lstrip("/\\")
@@ -310,7 +379,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._authorized():
             return self._deny()
-        if urlparse(self.path).path != "/api/upload":
+        url = urlparse(self.path)
+        LANG.value = "en" if (parse_qs(url.query).get("lang") or ["es"])[0] == "en" else "es"
+        if url.path in ("/api/copilot/explain", "/api/copilot/ask"):
+            if not _copilot_limiter().allow(_client_key(self)):
+                return self._error(429, "too many copilot requests; try again in a few minutes"
+                                   if LANG.value == "en" else
+                                   "demasiadas consultas al copiloto; intenta en unos minutos")
+            if url.path == "/api/copilot/ask":
+                return self._copilot_ask(url)
+            return self._copilot_explain(url)
+        if url.path != "/api/upload":
             return self._error(404, "not found")
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -336,6 +415,127 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:
             sys.stderr.write("upload failed: %s\n" % type(exc).__name__)
             return self._error(500, "could not process the upload: %s" % type(exc).__name__)
+
+    def _copilot_explain(self, url):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._error(400, "bad Content-Length")
+        if length <= 0 or length > 16 * 1024:
+            return self._error(413, "the request must be between 1 byte and 16 KB")
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return self._error(400, "request must be valid JSON")
+        if not isinstance(payload, dict):
+            return self._error(400, "request must be a JSON object")
+        cid = str(payload.get("company_id") or "").strip().upper()
+        question = payload.get("question", "")
+        state = REGISTRY.get((parse_qs(url.query).get("ds") or ["default"])[0])
+        if state is None:
+            return self._error(404, "dataset not found")
+        if not cid or cid not in state.by_id:
+            return self._error(404, "company not found in this dataset")
+        if not isinstance(question, str) or len(question) > 600:
+            return self._error(400, "question must be text of at most 600 characters")
+        try:
+            from ..company import company_data
+            from ..openai_copilot import CopilotError, explain
+            company = _web_text(company_data(state.ds, cid, ctx=self._ctx(state)))
+            return self._json(explain(company, question, LANG.value))
+        except CopilotError as exc:
+            return self._error(exc.status, str(exc))
+        except Exception as exc:
+            sys.stderr.write("copilot failed: %s\n" % type(exc).__name__)
+            return self._error(500, "could not generate company explanation")
+
+    def _copilot_ask(self, url):
+        """Portfolio and company copilot (Claude). Streams NDJSON lines:
+        {"t": text} ... then {"done": true, "source": "ai"|"deterministic"} or {"error": msg}.
+        Without the SDK or a key it answers deterministically from the same data."""
+        from .. import copilot
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return self._error(400, "bad Content-Length")
+        if length <= 0 or length > 64 * 1024:
+            return self._error(413, "the request must be between 1 byte and 64 KB")
+        try:
+            raw = json.loads(self.rfile.read(length).decode("utf-8"))
+            payload = copilot.validate(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return self._error(400, "request must be valid JSON")
+        except copilot.CopilotError as exc:
+            return self._error(copilot.HTTP_STATUS.get(exc.code, 400), exc.user_message)
+        state = REGISTRY.get((parse_qs(url.query).get("ds") or ["default"])[0])
+        if state is None:
+            return self._error(404, "dataset not found")
+        cid = payload.get("company_id")
+        if cid and cid not in state.by_id:
+            cid = payload["company_id"] = None
+        try:
+            from ..analysis import _build, key_findings
+            from ..atrisk import at_risk
+            from ..company import company_data
+            metrics = state.cached("metrics", lambda: _build(state.ds)[0].metrics)
+            findings = state.cached("findings", lambda: key_findings(state.ds))
+            worklist = state.cached("atrisk", lambda: at_risk(state.ds, ctx=self._ctx(state)))
+            company = company_data(state.ds, cid, ctx=self._ctx(state)) if cid else None
+            if company:
+                company = dict(company)
+                company.pop("last_settled_payment", None)   # carries a payment id
+            row = next((r for r in worklist if r["company_id"] == cid), None) if cid else None
+            extra = row or {"cs_worklist_top15": [
+                {k: r.get(k) for k in ("company_id", "employee_band", "finance_team_size",
+                                       "unlinked_q1", "unlinked_q2", "contribution_3m_mxn",
+                                       "est_minutes_month", "risk_flags", "suggested_action")}
+                for r in worklist[:15]], "cs_worklist_size": len(worklist)}
+            context = copilot.build_context(metrics, findings, company, extra)
+        except Exception as exc:
+            sys.stderr.write("copilot context failed: %s\n" % type(exc).__name__)
+            return self._error(500, "could not prepare the copilot context")
+
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        for k, v in HEADERS.items():
+            self.send_header(k, v)
+        self.send_header("Connection", "close")
+        self.end_headers()
+
+        def line(obj):
+            self.wfile.write((json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
+            self.wfile.flush()
+
+        try:
+            if not copilot.status()["enabled"]:
+                lang = payload["lang"]
+                LANG.value = lang
+                text = copilot.fallback_answer(payload, _web_text(company), _web_text(findings))
+                if payload["mode"] == "chat" and not company and worklist:
+                    top = _web_text([{"company_id": r["company_id"],
+                                      "suggested_action": r["suggested_action"]} for r in worklist[:5]])
+                    text += ("\n\n" + ("Prioridad CS (primeras 5 de %d):" if lang == "es"
+                                        else "CS priority (top 5 of %d):") % len(worklist) + "\n"
+                             + "\n".join("- %s: %s" % (r["company_id"], r["suggested_action"]) for r in top))
+                line({"t": text})
+                line({"done": True, "source": "deterministic"})
+            else:
+                for chunk in copilot.stream_answer(payload, context):
+                    line({"t": chunk})
+                line({"done": True, "source": "ai", "model": copilot.MODEL})
+            self._log(200)
+        except copilot.CopilotError as exc:
+            line({"error": exc.user_message})
+            self._log(502)
+        except (BrokenPipeError, ConnectionResetError):
+            self._log(499)
+        except Exception as exc:
+            sys.stderr.write("copilot stream failed: %s\n" % type(exc).__name__)
+            try:
+                line({"error": "internal error"})
+            except Exception:
+                pass
+            self._log(500)
 
 
 def serve(data_folder, host="127.0.0.1", port=8000):

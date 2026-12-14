@@ -1845,6 +1845,37 @@ def key_findings(ds: Dataset) -> List[dict]:
     return _findings(_build(ds)[0])
 
 
+def decision_snapshot(ds: Dataset) -> dict:
+    """Small, structured decision view sourced from the investment model."""
+    out, _, _ = _build(ds)
+    packages = out.tables["investment"]["packages"]
+    capacity = out.tables["investment"]["capacity_plan_A_F"]
+    return {
+        "financial": {
+            "metric": "Contribución incremental menos costo, caso base",
+            "horizons": ("12m", "24m"),
+            "options": {
+                "A+F": {"net_12m": packages["A+F"]["base"]["net_12m"],
+                        "net_24m": packages["A+F"]["base"]["net_24m"]},
+                "C": {"net_12m": packages["C"]["base"]["net_12m"],
+                      "net_24m": packages["C"]["base"]["net_24m"]},
+            },
+            "assumption_note": (
+                "El caso base supone una mejora de retención; es un supuesto por validar, "
+                "no un efecto observado."
+            ),
+        },
+        "capacity": {
+            "total": capacity["total"],
+            "limits": capacity["limits"],
+            "plan": capacity["plan"],
+            "per_quarter": capacity["per_quarter"],
+            "left": capacity["left"],
+            "fits": capacity["fits"],
+        },
+    }
+
+
 # ---------------------------------------------------------------- build and write
 
 def _build(ds: Dataset):
