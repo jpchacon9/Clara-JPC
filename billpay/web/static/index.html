@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BillPay Mexico · company review</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body class="viz-root">
+  <header class="top">
+    <div class="brand">
+      <strong>BillPay Mexico</strong>
+      <span class="muted">company review · cut 5 Jul 2026 23:59:59</span>
+    </div>
+    <div class="dataset">
+      <span id="ds-label" class="pill">packet</span>
+      <label class="btn" for="zip">Run on new data (ZIP)</label>
+      <input id="zip" type="file" accept=".zip,application/zip" hidden>
+      <button id="ds-reset" class="btn ghost" hidden>Back to packet</button>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+    <button role="tab" data-tab="review">Review</button>
+    <button role="tab" data-tab="company">Company</button>
+    <button role="tab" data-tab="atrisk">At-risk</button>
+    <button role="tab" data-tab="evals">Evals</button>
+  </nav>
+
+  <main>
+    <div id="notice" class="notice" hidden></div>
+
+    <section id="tab-overview" class="tab">
+      <div id="tiles" class="tiles"></div>
+      <div class="card">
+        <h2>Retention state, all companies</h2>
+        <p class="muted">The five states of <code>company_review.csv</code>. The dashboard calls "inactive" everything that did not pay in 30 days; only LAPSED is a company that still has bills and pays them elsewhere.</p>
+        <div id="state-bar"></div>
+      </div>
+      <div class="card">
+        <h2>Retention curve: dashboard vs corrected</h2>
+        <p class="muted" id="curve-note"></p>
+        <div id="curve"></div>
+      </div>
+      <div class="card">
+        <h2>Key findings</h2>
+        <div id="findings"></div>
+      </div>
+    </section>
+
+    <section id="tab-review" class="tab" hidden>
+      <div class="filters">
+        <input id="f-search" type="search" placeholder="Search company id">
+        <select id="f-state"><option value="">All states</option></select>
+        <select id="f-offer"><option value="">Offer: all</option><option value="FIN0_120">FIN0_120</option><option value="-">No offer</option></select>
+        <a class="btn" id="dl-review" href="/api/review.csv">Download company_review.csv</a>
+      </div>
+      <p class="muted" id="review-count"></p>
+      <div class="table-wrap"><table id="review-table"></table></div>
+    </section>
+
+    <section id="tab-company" class="tab" hidden>
+      <form id="company-form" class="filters">
+        <input id="company-id" placeholder="CMP-10749" autocomplete="off" list="company-list">
+        <datalist id="company-list"></datalist>
+        <button class="btn" type="submit">Show story</button>
+        <span class="muted">Interviewed: <span id="interviewed"></span></span>
+      </form>
+      <div id="company-out"></div>
+    </section>
+
+    <section id="tab-atrisk" class="tab" hidden>
+      <div class="card">
+        <h2>Active companies drowning in unlinked payments</h2>
+        <p class="muted">For Customer Success: mid-size companies still paying through BillPay whose payments are not being linked to invoices. They are the profile that lapsed most in 2025. Open one to review the suggested links with the customer before month-end close.</p>
+        <div class="filters"><a class="btn" id="dl-atrisk" href="#">Download CSV</a></div>
+        <div class="table-wrap"><table id="atrisk-table"></table></div>
+      </div>
+    </section>
+
+    <section id="tab-evals" class="tab" hidden>
+      <div class="card">
+        <h2>Match suggester backtest</h2>
+        <p class="muted">Ground truth: links customers made by hand in the matching screen. Each payment's own links are hidden before suggesting. Deterministic, no model.</p>
+        <div id="evals"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

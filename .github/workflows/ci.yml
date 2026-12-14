@@ -1,0 +1,35 @@
+name: ci
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.9", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Five columns (one command)
+        run: python -m billpay review --data data --out company_review.csv
+      - name: Tests (rules, reference implementation, golden, robustness)
+        run: python -m unittest discover -s tests -v
+      - name: Suggester backtest (quality gate)
+        run: python -m billpay eval --data data --min-precision 0.60
+      - name: Analysis builds
+        run: python -m billpay analysis --data data --out out
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and smoke-test the prod image
+        run: |
+          docker build -t billpay-review .
+          docker run -d --name app -p 8000:8000 -e APP_USER=ci -e APP_PASS=ci billpay-review
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/summary)" = "401"
+          curl -fsS -u ci:ci http://127.0.0.1:8000/api/summary | grep -q '"ACTIVE": 540'

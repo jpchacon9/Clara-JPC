@@ -115,10 +115,12 @@ def main(argv=None):
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
 
+    argv = list(sys.argv[1:] if argv is None else argv)
+    commands = set(sub.choices)
+    if not argv or (argv[0] not in commands and argv[0] not in ("-h", "--help")):
+        # `python3 -m billpay [--data X --out Y]` means `review`
+        argv = ["review"] + argv
     args = parser.parse_args(argv)
-    if args.command is None:
-        # `python3 -m billpay` alone writes company_review.csv from ./data
-        args = parser.parse_args(["review"] + (argv or sys.argv[1:]))
     try:
         return args.func(args)
     except DataError as exc:

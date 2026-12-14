@@ -7,6 +7,7 @@ decided the state, so any row can be defended.
 Interpretation decisions are listed in docs/assumptions.md.
 """
 import csv
+import os
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import timedelta
@@ -199,6 +200,8 @@ def review(ds: Dataset, cfg: Config = DEFAULT) -> List[ReviewRow]:
 
 
 def write_csv(rows: List[ReviewRow], path: str) -> None:
+    folder = os.path.dirname(os.path.abspath(path))
+    os.makedirs(folder, exist_ok=True)
     with open(path, "w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=COLUMNS, lineterminator="\n")
         writer.writeheader()
