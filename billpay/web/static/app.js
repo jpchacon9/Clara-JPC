@@ -39,6 +39,11 @@ function notice(msg, isError) {
   el.textContent = msg;
 }
 
+/* Swatches are SVG with fill/stroke attributes: the CSP forbids inline style attributes. */
+const svgDot = (c) => `<svg class="sw" width="10" height="10" aria-hidden="true"><circle cx="5" cy="5" r="4.5" fill="${c}"></circle></svg>`;
+const svgBox = (c) => `<svg class="sw" width="12" height="12" aria-hidden="true"><rect width="12" height="12" rx="3" fill="${c}"></rect></svg>`;
+const svgLine = (c, dash) => `<svg class="sw" width="16" height="8" aria-hidden="true"><line x1="1" y1="4" x2="15" y2="4" stroke="${c}" stroke-width="2.5" stroke-linecap="round" ${dash ? 'stroke-dasharray="4 3"' : ""}></line></svg>`;
+
 /* ---------- tooltip ---------- */
 const tip = $("#tooltip");
 function showTip(evt, html) {
@@ -68,7 +73,7 @@ function kv(obj) {
     .map(([k, v]) => `<div><span>${esc(k)}</span><span>${esc(v)}</span></div>`).join("") + "</div>";
 }
 function stateCell(s) {
-  return `<span class="state"><span class="dot" style="background:${STATE_COLOR[s] || "var(--text-secondary)"}"></span>${esc(s)}</span>`;
+  return `<span class="state">${svgDot(STATE_COLOR[s] || "var(--text-secondary)")}${esc(s)}</span>`;
 }
 
 /* ---------- overview ---------- */
@@ -98,10 +103,9 @@ function stateBar(st, n) {
     const v = st[s] || 0; if (!v) return;
     const w = (v / n) * W;
     segs += `<rect x="${x + 1}" y="0" width="${Math.max(w - 2, 1)}" height="${H}" rx="4" fill="${STATE_COLOR[s]}" data-s="${s}" data-v="${v}"></rect>`;
-    if (w > 70) segs += `<text x="${x + 8}" y="${H / 2 + 4}" style="fill:#fff;font-weight:600">${v}</text>`;
     x += w;
   });
-  const legend = STATES.map((s) => `<span><i class="swatch" style="background:${STATE_COLOR[s]}"></i>${s} ${fmtInt(st[s] || 0)} (${fmtPct((st[s] || 0) / n)})</span>`).join("");
+  const legend = STATES.map((s) => `<span>${svgBox(STATE_COLOR[s])}${s} ${fmtInt(st[s] || 0)} (${fmtPct((st[s] || 0) / n)})</span>`).join("");
   $("#state-bar").innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H}" preserveAspectRatio="none" role="img" aria-label="Companies by retention state">${segs}</svg><div class="legend">${legend}</div>`;
   $("#state-bar svg").addEventListener("mousemove", (e) => {
     const r = e.target.closest("rect"); if (!r) return hideTip();
@@ -112,7 +116,7 @@ function stateBar(st, n) {
 
 /* Line chart: series = [{name, color, dash, points:[[x,y],...]}], y in percent. */
 function lineChart(el, series, opts) {
-  const W = 900, H = 320, m = { l: 44, r: 150, t: 12, b: 34 };
+  const W = 900, H = 320, m = { l: 44, r: 120, t: 12, b: 34 };
   const xs = series.flatMap((s) => s.points.map((p) => p[0]));
   const x0 = Math.min(...xs), x1 = Math.max(...xs);
   const y0 = opts.yMin != null ? opts.yMin : 0, y1 = 100;
@@ -131,18 +135,18 @@ function lineChart(el, series, opts) {
   });
   labels.sort((a, b) => a.y - b.y);
   for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 14) labels[i].y = labels[i - 1].y + 14;
-  labels.forEach((l) => { g += `<text x="${l.x + 8}" y="${l.y + 4}" style="fill:var(--text-primary)">${esc(l.s.name)}</text>`; });
+  labels.forEach((l) => { g += `<text x="${l.x + 8}" y="${l.y + 4}" class="end-label">${esc(l.s.label || l.s.name)}</text>`; });
   g += `<line id="xhair" y1="${m.t}" y2="${H - m.b}" stroke="var(--text-secondary)" stroke-width="1" visibility="hidden"></line>`;
   g += `<rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" id="hit"></rect>`;
   el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(opts.label || "chart")}">${g}</svg>` +
-    `<div class="legend">${series.map((s) => `<span><i class="swatch ${s.dash ? "dash" : "line"}" style="background:${s.dash ? "none" : s.color};border-color:${s.color}"></i>${esc(s.name)}</span>`).join("")}</div>`;
+    `<div class="legend">${series.map((s) => `<span>${svgLine(s.color, s.dash)}${esc(s.name)}</span>`).join("")}</div>`;
   const svg = el.querySelector("svg"), hair = el.querySelector("#xhair");
   el.querySelector("#hit").addEventListener("mousemove", (e) => {
     const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
     const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
     const xv = Math.round(x0 + ((loc.x - m.l) / (W - m.l - m.r)) * (x1 - x0));
     hair.setAttribute("x1", X(xv)); hair.setAttribute("x2", X(xv)); hair.setAttribute("visibility", "visible");
-    const rows = series.map((s) => { const p = s.points.find((q) => q[0] === xv); return p ? `<div><i class="swatch line" style="background:${s.color}"></i> ${esc(s.name)}: <strong>${p[1].toFixed(1)}%</strong></div>` : ""; }).join("");
+    const rows = series.map((s) => { const p = s.points.find((q) => q[0] === xv); return p ? `<div>${svgLine(s.color, s.dash)} ${esc(s.name)}: <strong>${p[1].toFixed(1)}%</strong></div>` : ""; }).join("");
     showTip(e, `<strong>${esc(opts.xLabel || "x")} ${xv}</strong>${rows}`);
   });
   el.querySelector("#hit").addEventListener("mouseleave", () => { hair.setAttribute("visibility", "hidden"); hideTip(); });
@@ -153,7 +157,8 @@ function renderCurve(data) {
   const palette = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
   let series = [];
   if (Array.isArray(data.series)) {
-    series = data.series.map((s, i) => ({ name: s.name, color: palette[i % 4], dash: s.kind === "dashboard", points: s.points }));
+    const short = (s) => (s.kind === "dashboard" ? "Dashboard" : /offer cohorts/i.test(s.name) ? "FIN0_120 offer" : /<= ?2/.test(s.name) ? "No offer, small" : />= ?3/.test(s.name) ? "No offer, mid" : s.name.slice(0, 18));
+    series = data.series.map((s, i) => ({ name: s.name, label: short(s), color: palette[i % 4], dash: s.kind === "dashboard", points: s.points }));
   }
   $("#curve-note").textContent = data.note || "";
   if (!series.length) { $("#curve").innerHTML = "<pre class='story'>" + esc(JSON.stringify(data, null, 1).slice(0, 2000)) + "</pre>"; return; }
@@ -279,16 +284,21 @@ async function renderAtRisk() {
 }
 
 /* ---------- evals ---------- */
+const nice = (k, v) => {
+  if (typeof v !== "number") return v;
+  if (/precision|recall|coverage|share|rate|contains/.test(k) && v <= 1) return fmtPct(v, 1);
+  return Number.isInteger(v) ? fmtInt(v) : v.toLocaleString("en-US", { maximumFractionDigits: 1 });
+};
 async function renderEvals() {
   $("#evals").innerHTML = '<p class="muted">Running the backtest (first time takes a few seconds)…</p>';
   const r = await api("/api/evals");
   const scalars = {}; const tables = [];
-  Object.entries(r).forEach(([k, v]) => {
-    if (v && typeof v === "object") tables.push([k, v]); else scalars[k] = typeof v === "number" && v <= 1 && v > 0 && /precision|recall|coverage|rate|share/.test(k) ? fmtPct(v, 1) : v;
-  });
-  let html = kv(scalars);
+  Object.entries(r).forEach(([k, v]) => { if (v && typeof v === "object") tables.push([k, v]); else scalars[k] = nice(k, v); });
+  let html = `<div class="notice">Read with care: ${fmtInt(r.companies_with_repeated_amounts)} companies have two open invoices with the same amount, so every replayed payment had one candidate. The score shows the information to link these payments was always there; today's matcher misses them because it tries once, before Provider A's per-payment detail arrives. Real books with repeated amounts will score lower.</div>`;
+  html += kv(scalars);
   tables.forEach(([k, v]) => {
-    const rows = Array.isArray(v) ? v : Object.entries(v).map(([key, val]) => (val && typeof val === "object" ? { segment: key, ...val } : { key, value: val }));
+    let rows = Array.isArray(v) ? v : Object.entries(v).map(([key, val]) => (val && typeof val === "object" ? { segment: key, ...val } : { key, value: val }));
+    rows = rows.map((row) => Object.fromEntries(Object.entries(row).map(([c, x]) => [c, nice(c, x)])));
     html += `<h3>${esc(k)}</h3><div class="table-wrap">${table(rows)}</div>`;
   });
   $("#evals").innerHTML = html;
