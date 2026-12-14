@@ -53,9 +53,15 @@ All commands take `--data <folder>`; the default is `./data`.
 
 ## Web app
 
-`python3 -m billpay serve` starts the web app. Its seven views are:
+`python3 -m billpay serve` starts the web app. Its nine views are:
 - **Panorama:** a clickable breakdown of apparent inactivity, cohort curves, portfolio states, and key findings.
+- **Decisión:** a simulator of the memo's investment model. Move its assumptions (A's lapse cut,
+  ship month, engineering weeks; C's volume, fee, credit cannibalisation) and see A + F and C on
+  the same measure at 12 and 24 months, with payback month. A test pins that the defaults give the
+  memo's numbers.
 - **Compañías / Ficha:** filters for state, offer, channel and team size, sortable measures, account activity, rule explanations, and link suggestions.
+- **Riesgo y alertas:** the early-warning model (below), its validation on unseen companies, and
+  the alerts to work before the next month-end close, with a text summary CS can copy.
 - **Prioridad CS:** a deterministic worklist ranked by money at risk and payment friction.
 - **Cobertura:** row counts, source coverage periods, missing critical values, and loader warnings.
 - **Experimento:** the A/F retention protocol with a reproducible balanced historical sample plan,
@@ -91,6 +97,31 @@ The overview connects the retention signal to the Provider A matching delay, the
 decision, its experiment guardrails, capacity use and the same-horizon comparison with collections.
 The investment figures come from the same deterministic analysis model used by the memo.
 
+### Early-warning risk score (statistics, not AI)
+
+`billpay/risk.py` is a logistic regression fitted in the standard library (Newton's method,
+ridge penalty). No model API, no network.
+- **Inputs:** only each company's first 30 days after activation (workflow, linking, funding,
+  number of payments) and its signup profile. That is when CS can still act, and it keeps out the
+  "stopped paying" signal itself.
+- **Label:** LAPSED vs ACTIVE among matured companies; NOT_DUE and INSUFFICIENT_DATA are left out.
+- **Validation:** a fixed 70/30 split by company id. On the 216 held-out companies: AUC 0.90 vs
+  0.69 for a segment-only baseline; Brier 0.112 vs 0.212 for the average rate; calibration by
+  bucket is shown in the app.
+- **Explanation:** each score names the three factors that push it up, worded for the side the
+  value is on (for example "pays little with its own funds").
+- It is association, not cause, and it never changes the five review columns.
+
+`billpay/alerts.py` turns it into this week's list: EARLY_RISK (new companies with a high score)
+and FRICTION_RISING (the CS worklist), ranked by money at stake, due five business days before
+the close. `billpay/simulator.py` is the decision simulator.
+
+```
+python3 -m billpay risk            # validation report + out/risk_scores.csv
+python3 -m billpay alerts          # text digest for CS (--lang en)
+python3 -m billpay simulate --set a_lapse_cut=0.04 --set c_cannibal=0
+```
+
 ### Data and integration boundaries
 
 This case app stays reproducible from the eight supplied CSVs and runs without network access.
@@ -117,6 +148,9 @@ billpay/analysis.py  the numbers behind the memo
 billpay/story.py     the inactive -> really lapsed breakdown
 billpay/quality.py   coverage and data-quality report
 billpay/experiment.py  A/F sample plan and prospective power
+billpay/risk.py      early-warning score (logistic regression, stdlib)
+billpay/alerts.py    alerts before the month-end close
+billpay/simulator.py A+F vs C with the memo's model and movable assumptions
 billpay/i18n.py      Spanish for the server's generated text
 billpay/copilot.py   portfolio copilot (Claude), validation, rate limit, deterministic fallback
 billpay/openai_copilot.py  company copilot (OpenAI)

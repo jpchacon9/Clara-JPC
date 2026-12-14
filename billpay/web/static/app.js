@@ -2,7 +2,7 @@
 /* BillPay review UI. Vanilla JS, no external requests (strict CSP). */
 
 const STATES = ["ACTIVE", "LAPSED", "NOT_DUE", "INSUFFICIENT_DATA", "IMMATURE"];
-const FIELD_LABELS = {
+const FIELD_LABELS = { rank: "#", probability: "Riesgo", stake_mxn_month: "En juego al mes (MXN)", why: "Por qué", action: "Acción",
   company_id: "ID compañía", retention_state: "Estado", billpay_share_3m: "Share BillPay 3m",
   not_auto_matched_share_3m: "Sin auto-match 3m", contribution_3m_mxn: "Contribución 3m · MXN",
   acquisition_channel: "Canal", offer_code: "Oferta", employee_band: "Tamaño", finance_team_size: "Equipo fin.",
@@ -464,7 +464,7 @@ async function renderCompany(cid) {
     const introStory = (d.story || []).slice(0, 2).map((line) => `<p>${esc(line)}</p>`).join("");
     let html = `<section class="company-hero"><div><p class="eyebrow">FICHA DE CUENTA ${INTERVIEWS[cid] ? `<span>/</span> ENTREVISTA ${INTERVIEWS[cid]}` : ""}</p><div class="company-title-line"><h2>${esc(cid)}</h2>${stateCell(r.retention_state)}</div><p class="company-meta">${esc(CHANNEL_NAMES[profile.acquisition_channel] || profile.acquisition_channel || "Canal sin dato")} · ${esc(profile.industry || "Industria no reportada")} · equipo financiero ${esc(profile.finance_team_size == null ? "s/d" : profile.finance_team_size)}</p></div><div class="company-tell">${introStory}</div></section>`;
     html += `<section class="company-kpis">${metrics.map(([label,value,sub]) => `<div><span>${label}</span><strong>${value}</strong><small>${esc(sub)}</small></div>`).join("")}</section>`;
-    html += `<div class="company-columns"><div><article class="panel company-activity"><div class="panel-head"><div><p class="eyebrow">ACTIVIDAD</p><h2>Pagos y conciliación</h2></div><span>últimos 12 meses</span></div>${companyTrend(d.months)}</article><article class="panel rule-panel"><p class="eyebrow">POR QUÉ TIENE ESTE ESTADO</p><h2>La regla del Anexo 1</h2><ul class="rule-list">${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article></div><aside class="company-aside"><article class="panel profile-panel"><p class="eyebrow">CONTEXTO</p><h2>Perfil operativo</h2>${kv({ "Tamaño": profile.employee_band, "Oferta": profile.offer_code || "Sin oferta", "ERP": profile.erp_type, "Canal": CHANNEL_NAMES[profile.acquisition_channel] || profile.acquisition_channel })}</article><article class="ai-panel"><div class="ai-orb" aria-hidden="true">✳</div><p class="eyebrow">COPILOTO DE CUENTA</p><h2>Entender esta historia</h2><p>Una explicación breve basada en las reglas, las métricas y la actividad de esta ficha.</p><textarea id="copilot-question" rows="2" maxlength="600" placeholder="Pregunta opcional sobre esta cuenta…"></textarea><button class="btn btn-dark" id="copilot-explain" type="button">Explicar esta ficha <span>↗</span></button><div id="copilot-answer" class="copilot-answer" aria-live="polite"></div><small id="copilot-status-note"></small></article></aside></div>`;
+    html += `<div class="company-columns"><div><article class="panel company-activity"><div class="panel-head"><div><p class="eyebrow">ACTIVIDAD</p><h2>Pagos y conciliación</h2></div><span>últimos 12 meses</span></div>${companyTrend(d.months)}</article><article class="panel rule-panel"><p class="eyebrow">POR QUÉ TIENE ESTE ESTADO</p><h2>La regla del Anexo 1</h2><ul class="rule-list">${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article></div><aside class="company-aside"><article class="panel profile-panel"><p class="eyebrow">CONTEXTO</p><h2>Perfil operativo</h2>${kv({ "Tamaño": profile.employee_band, "Oferta": profile.offer_code || "Sin oferta", "ERP": profile.erp_type, "Canal": CHANNEL_NAMES[profile.acquisition_channel] || profile.acquisition_channel })}</article><article class="panel risk-panel" id="company-risk"></article><article class="ai-panel"><div class="ai-orb" aria-hidden="true">✳</div><p class="eyebrow">COPILOTO DE CUENTA</p><h2>Entender esta historia</h2><p>Una explicación breve basada en las reglas, las métricas y la actividad de esta ficha.</p><textarea id="copilot-question" rows="2" maxlength="600" placeholder="Pregunta opcional sobre esta cuenta…"></textarea><button class="btn btn-dark" id="copilot-explain" type="button">Explicar esta ficha <span>↗</span></button><div id="copilot-answer" class="copilot-answer" aria-live="polite"></div><small id="copilot-status-note"></small></article></aside></div>`;
     html += `<details class="rule-detail"><summary>Ver el detalle mes a mes y cobertura de datos</summary><div class="detail-content"><div class="table-wrap">${table(d.months || [], ["month", "settled", "rejected", "settled_mxn", "not_auto_matched_pct", "obligations_due", "contribution_mxn"], { format: { settled_mxn: (v) => fmtMXN(v), contribution_mxn: (v) => fmtMXN(v), not_auto_matched_pct: (v) => fmtPct(v/100,1) } })}</div>${d.coverage && d.coverage.length ? `<h3>Periodos de cobertura</h3><div class="table-wrap">${table(d.coverage)}</div>` : ""}</div></details>`;
     html += `<div class="company-suggestions" id="sugg"><p class="loading-line">Cargando propuestas de conciliación…</p></div>`;
     out.innerHTML = html;
@@ -478,7 +478,7 @@ async function renderCompany(cid) {
       statusNote.textContent = `Motor: ${copilotStatus.model}. Solo se envían datos de esta ficha cuando lo solicitas.`;
       explainButton.addEventListener("click", () => explainCompany(cid));
     }
-    renderSuggestions(cid);
+    renderCompanyRisk(cid); renderSuggestions(cid);
   } catch (e) {
     out.innerHTML = `<div class="notice error">${esc(e.message)}</div>`;
   }
@@ -619,7 +619,7 @@ async function renderEvals() {
 }
 
 /* ---------- tabs, upload ---------- */
-const RENDER = { overview: renderOverview, review: renderReview, company: () => {}, atrisk: renderAtRisk, quality: renderQuality, experiment: renderExperiment, evals: renderEvals };
+const RENDER = { overview: renderOverview, decision: renderSimulator, risk: renderRisk, review: renderReview, company: () => {}, atrisk: renderAtRisk, quality: renderQuality, experiment: renderExperiment, evals: renderEvals };
 function selectTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + name; });
@@ -787,3 +787,110 @@ $("#chips").addEventListener("click", (e) => {
 });
 $("#composer").addEventListener("submit", (e) => { e.preventDefault(); const q = $("#ask").value.trim(); if (!q) return; $("#ask").value = ""; askCopilot(q, "chat"); });
 $("#ask").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#composer").requestSubmit(); } });
+
+
+/* ===== Risk score in the company file ===== */
+const L = (o) => (o && typeof o === "object" ? (o[LANG] || o.es || "") : (o || ""));
+const LEVEL_NAMES = { HIGH: "Alto", MEDIUM: "Medio", LOW: "Bajo" };
+async function renderCompanyRisk(cid) {
+  const el = $("#company-risk"); if (!el) return;
+  try {
+    const r = await api("/api/risk/" + encodeURIComponent(cid));
+    el.innerHTML = `<p class="eyebrow">ALERTA TEMPRANA</p><h2>Riesgo de dejar BillPay</h2>
+      <div class="risk-score"><strong>${fmtPct(r.probability, 0)}</strong><span class="badge ${r.level === "HIGH" ? "LOW" : r.level === "MEDIUM" ? "MEDIUM" : "HIGH"}">${esc(LEVEL_NAMES[r.level] || r.level)}</span></div>
+      <p class="muted small">Calculado con sus primeros 30 días y su perfil al darse de alta.</p>
+      ${r.drivers.length ? `<h3>Lo que más sube su riesgo</h3><ul class="driver-list">${r.drivers.map((d) => `<li><span>${esc(L(d.label))}</span><i class="push-bar" data-w="${Math.min(100, d.push * 25)}"></i></li>`).join("")}</ul>` : '<p class="muted small">Ningún factor lo empuja por encima del promedio.</p>'}
+      <p class="risk-foot">Asociación, no causa. No cambia el estado de la regla.</p>`;
+    el.querySelectorAll(".push-bar").forEach((b) => { b.style.width = b.dataset.w + "%"; });
+  } catch (e) {
+    el.innerHTML = `<p class="eyebrow">ALERTA TEMPRANA</p><p class="muted small">Sin puntaje: tiene menos de 30 días de historia.</p>`;
+  }
+}
+
+/* ===== Risk and alerts view ===== */
+const KIND_ALERT = { EARLY_RISK: "Riesgo temprano", FRICTION_RISING: "Fricción en aumento" };
+let ALERT_FILTER = "ALL";
+async function renderRisk() {
+  const view = $("#risk-view");
+  view.innerHTML = '<div class="loading-line">Entrenando y validando el modelo…</div>';
+  const [risk, al] = await Promise.all([api("/api/risk"), api("/api/alerts")]);
+  const m = risk.model;
+  const kpis = `<div class="risk-kpis">
+    <div><span>AUC CON COMPAÑÍAS NO VISTAS</span><strong>${m.auc_test.toFixed(2)}</strong><small>vs ${m.auc_segment_baseline.toFixed(2)} usando solo el segmento</small></div>
+    <div><span>ERROR DE PROBABILIDAD (BRIER)</span><strong>${m.brier_test.toFixed(3)}</strong><small>vs ${m.brier_base_rate.toFixed(3)} si se predice la tasa promedio</small></div>
+    <div><span>COMPAÑÍAS DE PRUEBA</span><strong>${fmtInt(m.n_test)}</strong><small>entrenado con ${fmtInt(m.n_train)}; separación fija por id</small></div>
+    <div><span>ALERTAS ANTES DEL CIERRE</span><strong>${fmtInt(al.alerts.length)}</strong><small>${fmtMXN(al.stake_mxn_month_total)} al mes en juego</small></div></div>`;
+  // calibration: predicted vs observed on the held-out set, one axis (both are rates)
+  const W = 420, H = 300, mg = { l: 44, r: 16, t: 16, b: 40 };
+  const X = (v) => mg.l + v * (W - mg.l - mg.r), Y = (v) => H - mg.b - v * (H - mg.t - mg.b);
+  let cal = "";
+  [0, .25, .5, .75, 1].forEach((v) => { cal += `<line class="chart-grid" x1="${mg.l}" x2="${W - mg.r}" y1="${Y(v)}" y2="${Y(v)}"></line><text x="${mg.l - 8}" y="${Y(v) + 3}" text-anchor="end">${v * 100}%</text><text x="${X(v)}" y="${H - mg.b + 16}" text-anchor="middle">${v * 100}%</text>`; });
+  cal += `<line class="calib-ideal" x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}"></line>`;
+  cal += `<text x="${(W + mg.l) / 2}" y="${H - 6}" text-anchor="middle">Probabilidad predicha</text>`;
+  m.calibration_test.forEach((b) => { cal += `<circle class="calib-dot" cx="${X(b.predicted)}" cy="${Y(b.observed)}" r="${Math.max(5, Math.sqrt(b.n) * 1.4)}"><title>${fmtPct(b.predicted, 0)} predicho · ${fmtPct(b.observed, 0)} observado · ${b.n} compañías</title></circle>`; });
+  const calib = `<article class="panel"><p class="eyebrow">CALIBRACIÓN</p><h2>Cuando dice 80%, ¿pasa 80%?</h2><p class="muted small">Cada punto es un grupo de compañías de prueba; su tamaño, cuántas son. Sobre la diagonal, la probabilidad coincide con lo que pasó.</p><svg class="calib-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calibración del modelo">${cal}</svg></article>`;
+  const maxW = Math.max(...m.coefficients.map((c) => Math.abs(c.weight)));
+  const weights = `<article class="panel"><p class="eyebrow">QUÉ MIRA EL MODELO</p><h2>Pesos, de mayor a menor</h2><p class="muted small">Hacia la derecha sube el riesgo, hacia la izquierda lo baja. Flujo de pago comparado contra archivo masivo.</p><div class="weights">${m.coefficients.slice(0, 10).map((c) => `<div class="weight-row"><span>${esc(L(c.label))}</span><div class="weight-track"><i class="${c.weight > 0 ? "up" : "down"}" data-w="${(Math.abs(c.weight) / maxW) * 50}"></i></div><b>${c.weight > 0 ? "+" : "−"}${Math.abs(c.weight).toFixed(2)}</b></div>`).join("")}</div></article>`;
+  const filters = ["ALL", "EARLY_RISK", "FRICTION_RISING"].map((k) => `<button type="button" class="chip${ALERT_FILTER === k ? " on" : ""}" data-k="${k}">${k === "ALL" ? "Todas" : KIND_ALERT[k]} <b>${k === "ALL" ? al.alerts.length : al.counts[k]}</b></button>`).join("");
+  const alertHead = `<article class="panel alerts-panel"><div class="panel-head"><div><p class="eyebrow">ESTA SEMANA</p><h2>Alertas antes del cierre del ${esc(al.close)}</h2><p class="muted small">Hacer antes del ${esc(al.due)}. Orden: dinero en juego al mes (probabilidad × contribución).</p></div><div class="alert-actions"><button class="btn btn-quiet" id="alerts-copy">Copiar resumen para CS</button><button class="btn btn-dark" id="alerts-csv">Descargar CSV</button></div></div><div class="chips alert-filters">${filters}</div><div class="table-wrap" id="alerts-table"></div><details class="digest"><summary>Ver el resumen de texto</summary><pre id="alerts-digest"></pre></details></article>`;
+  view.innerHTML = kpis + `<div class="risk-grid">${calib}${weights}</div>` + alertHead + `<p class="risk-foot">${esc(LANG === "en" ? m.caveat : "Asociación, no causa. Solo usa los primeros 30 días y el perfil de alta; nunca cambia las cinco columnas del review.")}</p>`;
+  view.querySelectorAll(".weight-track i").forEach((i) => { i.style.width = i.dataset.w + "%"; });
+  $("#alerts-digest").textContent = al.digest;
+  const draw = () => {
+    const rows = al.alerts.filter((a) => ALERT_FILTER === "ALL" || a.kind === ALERT_FILTER);
+    $("#alerts-table").innerHTML = table(rows, ["rank", "company_id", "kind", "probability", "stake_mxn_month", "why", "action"], {
+      rowClass: "clickable", num: ["rank", "probability", "stake_mxn_month"], cellClass: { why: "wrap", action: "wrap action-cell" },
+      format: { kind: (v) => `<span class="badge ${v === "EARLY_RISK" ? "MEDIUM" : "LOW"}">${esc(KIND_ALERT[v])}</span>`, probability: (v) => fmtPct(v, 0), stake_mxn_month: (v) => fmtInt(v), why: (v) => esc(L(v)), action: (v) => esc(L(v)) } });
+    $("#alerts-table").onclick = (e) => { const tr = e.target.closest("tr[data-i]"); if (tr) openCompany(rows[+tr.dataset.i].company_id); };
+  };
+  draw();
+  view.querySelector(".alert-filters").onclick = (e) => { const b = e.target.closest("[data-k]"); if (!b) return; ALERT_FILTER = b.dataset.k; view.querySelectorAll(".alert-filters .chip").forEach((c) => c.classList.toggle("on", c.dataset.k === ALERT_FILTER)); draw(); };
+  $("#alerts-copy").onclick = async () => { try { await navigator.clipboard.writeText(al.digest); notice("Resumen copiado. Pégalo donde trabaja CS."); } catch (_) { notice("No se pudo copiar; usa «Ver el resumen de texto».", true); } };
+  $("#alerts-csv").onclick = () => {
+    const cols = ["rank", "company_id", "kind", "probability", "stake_mxn_month", "due", "why", "action"];
+    download("alertas_cierre.csv", [cols.join(",")].concat(al.alerts.map((a) => cols.map((c) => csvCell(c === "why" || c === "action" ? L(a[c]) : a[c])).join(","))).join("\n"));
+  };
+}
+
+/* ===== Decision simulator ===== */
+const SIM_UI = {
+  a_lapse_cut: { min: 0, max: 0.3, step: 0.005, fmt: (v) => (v * 100).toFixed(1) + " pp" },
+  a_ship_month: { min: 1, max: 9, step: 1, fmt: (v) => "mes " + v },
+  a_capture: { min: 0, max: 1, step: 0.05, fmt: (v) => fmtPct(v, 0) },
+  a_eng_weeks: { min: 8, max: 48, step: 1, fmt: (v) => v + " sem." },
+  f_conversion: { min: 0, max: 0.5, step: 0.05, fmt: (v) => fmtPct(v, 0) },
+  c_run_rate: { min: 0, max: 20e6, step: 500000, fmt: (v) => fmtMXN(v) },
+  c_fee: { min: 0, max: 0.01, step: 0.0005, fmt: (v) => fmtPct(v, 2) },
+  c_cannibal: { min: 0, max: 1, step: 0.05, fmt: (v) => fmtPct(v, 0) },
+  c_eng_weeks: { min: 8, max: 40, step: 1, fmt: (v) => v + " sem." },
+};
+let SIM_TIMER = null;
+async function renderSimulator() {
+  const view = $("#sim-view");
+  const base = await api("/api/simulate");
+  const groups = [["A + F · RETENCIÓN", ["a_lapse_cut", "a_ship_month", "a_capture", "a_eng_weeks", "f_conversion"]], ["C · PILOTO DE COBRANZA", ["c_run_rate", "c_fee", "c_cannibal", "c_eng_weeks"]]];
+  const slider = (k) => { const u = SIM_UI[k], v = base.levers[k], d = base.defaults[k]; return `<label class="lever"><span>${esc(L(base.labels[k]))}</span><input type="range" data-k="${k}" min="${u.min}" max="${u.max}" step="${u.step}" value="${v}"><output data-o="${k}">${esc(u.fmt(v))}</output><small>memo: ${esc(u.fmt(d))}</small></label>`; };
+  view.innerHTML = `<div class="sim-layout"><aside class="panel sim-levers">${groups.map(([t, ks]) => `<p class="eyebrow">${t}</p>${ks.map(slider).join("")}`).join("")}<button class="btn btn-quiet" id="sim-reset">Volver a los supuestos del memo</button></aside><div id="sim-out"></div></div>`;
+  const draw = (r) => {
+    const af = r.options["A+F"], c = r.options.C;
+    const vals = [af.net_12m, af.net_24m, c.net_12m, c.net_24m];
+    const span = Math.max(1, ...vals.map(Math.abs));
+    const bar = (v) => `<div class="sim-bar"><i class="${v >= 0 ? "pos" : "neg"}" data-w="${Math.abs(v) / span * 50}"></i></div>`;
+    const card = (name, o, title) => `<article class="panel sim-card ${r.better_24m === name ? "winner" : ""}"><p class="eyebrow">${title}</p><div class="sim-rows"><div><span>12 meses</span>${bar(o.net_12m)}<b>${fmtSignedMXN(o.net_12m)}</b></div><div><span>24 meses</span>${bar(o.net_24m)}<b>${fmtSignedMXN(o.net_24m)}</b></div></div><p class="sim-meta">${o.payback_month ? `Se paga en el mes ${o.payback_month} (desde jul 2026)` : "No se paga en 36 meses"} · costo ${fmtMXN(o.cost)} · ${o.eng_weeks} semanas de ingeniería</p><ul class="sim-parts">${Object.entries(o.parts).map(([k, v]) => `<li><span>${esc(SIM_PARTS[k] || k)}</span><b>${fmtSignedMXN(v)}</b></li>`).join("")}</ul></article>`;
+    const w12 = r.options[r.better_12m].net_12m, w24 = r.options[r.better_24m].net_24m;
+    const verdict = r.better_12m === r.better_24m
+      ? (w24 >= 0 ? `${r.better_24m} gana en los dos horizontes.` : `${r.better_24m} pierde menos en los dos horizontes; ninguna se paga a 24 meses.`)
+      : (w12 >= 0 ? `${r.better_12m} gana en 12 meses` : `${r.better_12m} pierde menos en 12 meses`) + "; " + (w24 >= 0 ? `${r.better_24m} gana a 24 meses.` : `${r.better_24m} pierde menos a 24 meses.`);
+    $("#sim-out").innerHTML = `<div class="sim-verdict"><p class="eyebrow">LECTURA</p><h2>${esc(verdict)}</h2><p class="muted small">${r.capacity.both_fit ? "Las dos caben en las 72 semanas" : "Las dos juntas no caben en las 72 semanas"} (A + F ${r.capacity.eng_weeks_A_F}, ambas ${r.capacity.eng_weeks_both}).</p></div>${card("A+F", af, "A + F · LIGAR CADA PAGO Y MEDIR")}${card("C", c, "C · PILOTO DE COBRANZA")}<p class="risk-foot">Mismo modelo que el memo. Con los supuestos del memo da A + F −882,166 / +322,854 y C −872,401 / −1,284,002 (un test lo verifica).</p>`;
+    $("#sim-out").querySelectorAll(".sim-bar i").forEach((i) => { i.style.width = i.dataset.w + "%"; });
+  };
+  draw(base);
+  const update = () => {
+    const qs = [...view.querySelectorAll("input[type=range]")].map((i) => `${i.dataset.k}=${encodeURIComponent(i.value)}`).join("&");
+    clearTimeout(SIM_TIMER);
+    SIM_TIMER = setTimeout(async () => { try { draw(await api("/api/simulate?" + qs)); } catch (e) { notice(e.message, true); } }, 120);
+  };
+  view.querySelectorAll("input[type=range]").forEach((i) => i.addEventListener("input", () => { view.querySelector(`[data-o="${i.dataset.k}"]`).textContent = SIM_UI[i.dataset.k].fmt(Number(i.value)); update(); }));
+  $("#sim-reset").onclick = () => { view.querySelectorAll("input[type=range]").forEach((i) => { i.value = base.defaults[i.dataset.k]; view.querySelector(`[data-o="${i.dataset.k}"]`).textContent = SIM_UI[i.dataset.k].fmt(base.defaults[i.dataset.k]); }); draw(base); };
+}
+const SIM_PARTS = { new_mid_kept: "Medianas nuevas que se quedan", at_risk_kept: "Cuentas en riesgo retenidas", experiment: "Efecto del experimento F", collection_fees: "Comisiones de cobranza", spei_fees: "Comisiones SPEI nuevas", credit_margin_lost: "Margen de crédito que se pierde" };

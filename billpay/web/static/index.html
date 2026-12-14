@@ -39,13 +39,14 @@
 
   <nav class="tabs" role="tablist" aria-label="Vistas de cartera">
     <button role="tab" data-tab="overview" aria-controls="tab-overview" aria-selected="true">01 <span>Panorama</span></button>
-    <button role="tab" data-tab="review" aria-controls="tab-review">02 <span>Compañías</span></button>
-    <button role="tab" data-tab="company" aria-controls="tab-company">03 <span>Ficha</span></button>
-    <button role="tab" data-tab="atrisk" aria-controls="tab-atrisk">04 <span>Prioridad CS</span></button>
-    <button role="tab" data-tab="quality" aria-controls="tab-quality">05 <span>Cobertura</span></button>
-    <button role="tab" data-tab="experiment" aria-controls="tab-experiment">06 <span>Experimento</span></button>
-    <button role="tab" data-tab="evals" aria-controls="tab-evals">07 <span>Evaluación</span></button>
-    <a class="download-link" id="dl-review" href="/api/review.csv" download>↓ <span>Exportar review</span></a>
+    <button role="tab" data-tab="decision" aria-controls="tab-decision">02 <span>Decisión</span></button>
+    <button role="tab" data-tab="review" aria-controls="tab-review">03 <span>Compañías</span></button>
+    <button role="tab" data-tab="company" aria-controls="tab-company">04 <span>Ficha</span></button>
+    <button role="tab" data-tab="risk" aria-controls="tab-risk">05 <span>Riesgo y alertas</span></button>
+    <button role="tab" data-tab="atrisk" aria-controls="tab-atrisk">06 <span>Prioridad CS</span></button>
+    <button role="tab" data-tab="quality" aria-controls="tab-quality">07 <span>Cobertura</span></button>
+    <button role="tab" data-tab="experiment" aria-controls="tab-experiment">08 <span>Experimento</span></button>
+    <button role="tab" data-tab="evals" aria-controls="tab-evals">09 <span>Evaluación</span></button>
   </nav>
 
   <main id="workspace" class="workspace">
@@ -99,6 +100,11 @@
       <details class="evidence-drawer"><summary>Ver las señales, cifras y límites que respaldan la decisión</summary><article class="findings-panel"><div class="findings-heading"><p class="eyebrow">EVIDENCIA DEL PAQUETE</p><h2>La fricción aparece<br>antes de la baja.</h2></div><div id="findings" class="findings-list"></div></article></details>
     </section>
 
+    <section id="tab-decision" class="tab" role="tabpanel" tabindex="0" aria-label="Simulador de decisión" hidden>
+      <div class="page-title"><p class="eyebrow">DECISIÓN <span>/</span> LA MISMA MEDIDA PARA LAS DOS OPCIONES</p><h1>¿Y si los supuestos fallan?</h1><p>Mueve los supuestos del modelo del memo y mira cómo cambian retención (A + F) y el piloto de cobranza (C). Medida: contribución incremental menos costo de ingeniería y presupuesto externo.</p></div>
+      <div id="sim-view"></div>
+    </section>
+
     <section id="tab-review" class="tab" role="tabpanel" tabindex="0" aria-label="Revisión de compañías" hidden>
       <div class="page-title"><p class="eyebrow">ANEXO 1 <span>/</span> <span id="review-total-label">1,200 COMPAÑÍAS</span></p><h1>Revisión individual</h1><p>El estado y las cuatro métricas, con la regla que las produjo.</p></div>
       <div class="filters review-filters"><input id="f-search" type="search" placeholder="Buscar por ID…" aria-label="Buscar compañía">
@@ -115,6 +121,11 @@
       <form id="company-form" class="filters company-search"><input id="company-id" placeholder="CMP-10749" autocomplete="off" list="company-list" aria-label="ID de compañía"><datalist id="company-list"></datalist><button class="btn btn-dark" type="submit">Abrir ficha <span>↗</span></button><span class="interview-links">ENTREVISTAS <span id="interviewed"></span></span></form>
       <div id="company-out"></div>
       <p class="copilot-privacy">Cuando pides una explicación, se envía a OpenAI la pregunta que escribes y métricas agregadas de esta ficha. No se envían nombres ni IDs de compañías, pagos o facturas. La clave permanece en el servidor.</p>
+    </section>
+
+    <section id="tab-risk" class="tab" role="tabpanel" tabindex="0" aria-label="Riesgo y alertas" hidden>
+      <div class="page-title"><p class="eyebrow">ALERTA TEMPRANA <span>/</span> MODELO ESTADÍSTICO, SIN IA</p><h1>Quién se puede ir, y qué hacer antes del cierre.</h1><p>Una regresión logística entrenada con los primeros 30 días de cada compañía. Se valida con compañías que no vio. Indica dónde mirar primero; no prueba la causa y nunca cambia las 5 columnas.</p></div>
+      <div id="risk-view"></div>
     </section>
 
     <section id="tab-atrisk" class="tab" role="tabpanel" tabindex="0" aria-label="Prioridad de Customer Success" hidden>

@@ -675,3 +675,72 @@ body.drawer-open .top { gap: 16px; }
 td.wrap { white-space: normal; line-height: 1.45; }
 td.wrap.action-cell { min-width: 380px; max-width: 560px; }
 .power-note p strong { font: inherit; font-weight: 600; letter-spacing: 0; }
+
+/* ===== Risk score (company file) ===== */
+.risk-panel h3 { margin: 16px 0 8px; font: 600 10px var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.risk-score { display: flex; align-items: baseline; gap: 12px; margin: 10px 0 4px; }
+.risk-score strong { font: 500 46px/1 var(--serif); letter-spacing: -.04em; }
+.driver-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+.driver-list li { display: grid; gap: 4px; font-size: 12px; color: var(--ink-soft); }
+.push-bar { display: block; height: 4px; border-radius: 0 4px 4px 0; background: var(--rust); }
+.risk-foot { margin: 14px 0 0; color: var(--muted); font-size: 11px; }
+.small { font-size: 11.5px; line-height: 1.5; }
+
+/* ===== Risk and alerts view ===== */
+.risk-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 4px 0 26px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--line-dark); }
+.risk-kpis div { display: grid; gap: 5px; padding: 18px 18px 16px 0; }
+.risk-kpis div + div { padding-left: 18px; border-left: 1px solid var(--line); }
+.risk-kpis span { color: var(--muted); font: 600 9px var(--mono); letter-spacing: .1em; }
+.risk-kpis strong { font: 500 38px/1 var(--serif); letter-spacing: -.04em; }
+.risk-kpis small { color: var(--muted); font-size: 11px; }
+.risk-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 22px; margin-bottom: 22px; }
+.calib-chart { width: 100%; max-width: 460px; height: auto; margin-top: 8px; }
+.calib-chart text { fill: var(--muted); font-size: 10px; }
+.calib-ideal { stroke: var(--line-dark); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.calib-dot { fill: var(--teal); fill-opacity: .85; stroke: var(--white); stroke-width: 2; }
+:root[data-theme="dark"] .calib-dot { fill: var(--series-1); }
+.weights { display: grid; gap: 8px; margin-top: 12px; }
+.weight-row { display: grid; grid-template-columns: minmax(170px, 1.2fr) 1fr 48px; gap: 12px; align-items: center; font-size: 12px; }
+.weight-row b { font: 500 11px var(--mono); text-align: right; }
+.weight-track { position: relative; height: 10px; }
+.weight-track::before { content: ""; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: var(--line-dark); }
+.weight-track i { position: absolute; top: 1px; height: 8px; }
+.weight-track i.up { left: 50%; background: var(--rust); border-radius: 0 4px 4px 0; }
+.weight-track i.down { right: 50%; background: var(--series-1); border-radius: 4px 0 0 4px; }
+.alerts-panel .panel-head { align-items: flex-start; }
+.alert-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.alert-filters { padding: 4px 0 12px; }
+.chip.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.chip b { margin-left: 4px; font-family: var(--mono); font-weight: 500; }
+.digest { margin-top: 14px; }
+.digest summary { cursor: pointer; color: var(--teal-dark); font-size: 12px; }
+.digest pre { white-space: pre-wrap; padding: 14px; border: 1px solid var(--line); background: var(--paper); font: 12px/1.5 var(--mono); color: var(--ink-soft); }
+@media (max-width: 1000px) { .risk-kpis { grid-template-columns: repeat(2, 1fr); } .risk-grid { grid-template-columns: 1fr; } }
+
+/* ===== Decision simulator ===== */
+.sim-layout { display: grid; grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 24px; align-items: start; }
+.sim-levers { position: sticky; top: 70px; display: grid; gap: 4px; }
+.sim-levers .eyebrow { margin: 14px 0 2px; }
+.sim-levers .eyebrow:first-child { margin-top: 0; }
+.lever { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid var(--grid); font-size: 12px; color: var(--ink-soft); }
+.lever input { grid-column: 1 / -1; width: 100%; accent-color: var(--teal); }
+.lever output { font: 600 12px var(--mono); color: var(--ink); }
+.lever small { grid-column: 1 / -1; color: var(--muted); font-size: 10.5px; }
+#sim-reset { margin-top: 14px; }
+.sim-verdict h2 { margin: 4px 0 4px; font: 500 30px/1.1 var(--serif); letter-spacing: -.03em; }
+.sim-verdict { margin-bottom: 18px; }
+.sim-card { margin-bottom: 16px; border-left: 3px solid var(--line-dark); }
+.sim-card.winner { border-left-color: var(--teal); }
+.sim-rows { display: grid; gap: 10px; margin: 10px 0 6px; }
+.sim-rows > div { display: grid; grid-template-columns: 80px 1fr 150px; gap: 12px; align-items: center; font-size: 12px; }
+.sim-rows b { font: 600 14px var(--mono); text-align: right; }
+.sim-bar { position: relative; height: 14px; }
+.sim-bar::before { content: ""; position: absolute; left: 50%; top: -4px; bottom: -4px; width: 1px; background: var(--ink); opacity: .5; }
+.sim-bar i { position: absolute; top: 0; height: 14px; }
+.sim-bar i.pos { left: 50%; background: var(--series-1); border-radius: 0 4px 4px 0; }
+.sim-bar i.neg { right: 50%; background: var(--rust); border-radius: 4px 0 0 4px; }
+.sim-meta { margin: 8px 0; color: var(--muted); font-size: 12px; }
+.sim-parts { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; border-top: 1px solid var(--line); padding-top: 8px; }
+.sim-parts li { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-soft); }
+.sim-parts b { font: 500 12px var(--mono); }
+@media (max-width: 900px) { .sim-layout { grid-template-columns: 1fr; } .sim-levers { position: static; } .sim-rows > div { grid-template-columns: 64px 1fr 120px; } }

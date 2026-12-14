@@ -81,7 +81,7 @@ class WebServerTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(events[-1], {"done": True, "source": "deterministic"})
         text = "".join(e.get("t", "") for e in events)
-        self.assertIn("Prioridad CS", text)
+        self.assertIn("Alertas antes del cierre", text)
         self.assertIn("240", text)   # the corrected lapse count from the key findings
 
     def test_company_explanation_without_key_uses_the_company_story(self):
@@ -131,6 +131,20 @@ class WebServerTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertEqual(json.loads(raw)["seed"], seed)
         self.assertFalse([k for k in state.cache if k in ("experiment:a", "experiment:b", "experiment:c")])
+
+    def test_risk_alerts_and_simulator_endpoints(self):
+        s, raw = self.request("GET", "/api/risk/CMP-10088")
+        self.assertEqual(s, 200)
+        self.assertIn("probability", json.loads(raw))
+        s, raw = self.request("GET", "/api/alerts?lang=en")
+        body = json.loads(raw)
+        self.assertEqual(s, 200)
+        self.assertTrue(body["digest"].startswith("Alerts before"))
+        s, raw = self.request("GET", "/api/simulate?a_lapse_cut=0.2&junk=1")
+        self.assertEqual(s, 200)
+        self.assertEqual(json.loads(raw)["levers"]["a_lapse_cut"], 0.2)
+        s, _ = self.request("GET", "/api/risk/CMP-99999")
+        self.assertEqual(s, 404)
 
     def test_experiment_reports_prospective_power(self):
         _, raw = self.request("GET", "/api/experiment/retention")

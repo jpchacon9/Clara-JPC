@@ -334,6 +334,30 @@ class Handler(BaseHTTPRequestHandler):
                 from ..matching import backtest
                 return self._json(_web_text(state.cached(
                     "evals", lambda: backtest(state.ds, ctx=self._ctx(state)))))
+            if path == "/api/risk":
+                from ..risk import build as risk_build
+                r = state.cached("risk", lambda: risk_build(state.ds))
+                return self._json({"model": r["model"],
+                                   "scores": sorted(r["scores"].values(), key=lambda x: -x["probability"])})
+            if path.startswith("/api/risk/"):
+                from ..risk import build as risk_build
+                cid = path.rsplit("/", 1)[1]
+                r = state.cached("risk", lambda: risk_build(state.ds))
+                if cid not in r["scores"]:
+                    return self._error(404, "no score for this company (under 30 days of history or unknown)")
+                return self._json(r["scores"][cid])
+            if path == "/api/alerts":
+                from ..alerts import build as alerts_build, digest
+                r = state.cached("alerts", lambda: alerts_build(state.ds, ctx=self._ctx(state)))
+                out = dict(r)
+                out["digest"] = digest(r, LANG.value, 15)
+                return self._json(out)
+            if path == "/api/simulate":
+                from ..simulator import BOUNDS, simulate
+                levers = {k: v[0][:24] for k, v in q.items() if k in BOUNDS and v}
+                if not levers:
+                    return self._json(state.cached("simulate_default", lambda: simulate(state.ds)))
+                return self._json(simulate(state.ds, levers))
             if path == "/api/data-quality":
                 from ..quality import report
                 return self._json(state.cached("data_quality", lambda: report(state.ds)))
@@ -490,6 +514,28 @@ class Handler(BaseHTTPRequestHandler):
                                        "unlinked_q1", "unlinked_q2", "contribution_3m_mxn",
                                        "est_minutes_month", "risk_flags", "suggested_action")}
                 for r in worklist[:15]], "cs_worklist_size": len(worklist)}
+            from ..alerts import build as alerts_build
+            from ..risk import build as risk_build
+            rk = state.cached("risk", lambda: risk_build(state.ds))
+            al = state.cached("alerts", lambda: alerts_build(state.ds, ctx=self._ctx(state)))
+            lang = payload["lang"]
+            extra = dict(extra)
+            extra["early_warning_model"] = {
+                k: rk["model"][k] for k in ("kind", "window_days", "auc_test", "auc_segment_baseline",
+                                            "brier_test", "brier_base_rate", "n_test", "caveat")}
+            extra["early_warning_model"]["top_weights"] = [
+                {"factor": c["label"][lang], "weight": c["weight"]} for c in rk["model"]["coefficients"][:6]]
+            if cid and cid in rk["scores"]:
+                sc = rk["scores"][cid]
+                extra["risk_score"] = {"probability": sc["probability"], "level": sc["level"],
+                                       "drivers": [d["label"][lang] for d in sc["drivers"]]}
+            if not cid:
+                extra["alerts_before_close"] = {
+                    "close": al["close"], "act_by": al["due"], "counts": al["counts"],
+                    "stake_mxn_month_total": al["stake_mxn_month_total"],
+                    "top10": [{"company_id": a["company_id"], "kind": a["kind"],
+                               "probability": a["probability"], "stake_mxn_month": a["stake_mxn_month"],
+                               "why": a["why"][lang], "action": a["action"][lang]} for a in al["alerts"][:10]]}
             context = copilot.build_context(metrics, findings, company, extra)
         except Exception as exc:
             sys.stderr.write("copilot context failed: %s\n" % type(exc).__name__)
@@ -511,12 +557,19 @@ class Handler(BaseHTTPRequestHandler):
                 lang = payload["lang"]
                 LANG.value = lang
                 text = copilot.fallback_answer(payload, _web_text(company), _web_text(findings))
-                if payload["mode"] == "chat" and not company and worklist:
-                    top = _web_text([{"company_id": r["company_id"],
-                                      "suggested_action": r["suggested_action"]} for r in worklist[:5]])
-                    text += ("\n\n" + ("Prioridad CS (primeras 5 de %d):" if lang == "es"
-                                        else "CS priority (top 5 of %d):") % len(worklist) + "\n"
-                             + "\n".join("- %s: %s" % (r["company_id"], r["suggested_action"]) for r in top))
+                if payload["mode"] == "chat" and not company:
+                    top = al["alerts"][:5]
+                    text += ("\n\n" + ("Alertas antes del cierre del %s (primeras 5 de %d):" if lang == "es"
+                                        else "Alerts before the %s close (top 5 of %d):")
+                             % (al["close"], len(al["alerts"])) + "\n"
+                             + "\n".join("- %s (%s %.0f%%): %s" % (
+                                 a["company_id"], "riesgo" if lang == "es" else "risk",
+                                 a["probability"] * 100, a["action"][lang]) for a in top))
+                if company and cid in rk["scores"]:
+                    sc = rk["scores"][cid]
+                    text += ("\n\n" + ("Riesgo de dejar BillPay: %.0f%% (%s)." if lang == "es"
+                                        else "Risk of leaving BillPay: %.0f%% (%s).")
+                             % (sc["probability"] * 100, "; ".join(d["label"][lang] for d in sc["drivers"])))
                 line({"t": text})
                 line({"done": True, "source": "deterministic"})
             else:
