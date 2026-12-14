@@ -197,16 +197,21 @@ async function renderCompany(cid) {
   out.innerHTML = '<p class="muted">Loading…</p>';
   try {
     const d = await api("/api/company/" + encodeURIComponent(cid));
-    let html = `<div class="card"><h2>${esc(cid)} ${INTERVIEWS[cid] ? `<span class="badge">interview ${INTERVIEWS[cid]}</span>` : ""}</h2>`;
-    if (d.summary || d.what_happened) html += `<p>${esc(d.summary || d.what_happened)}</p>`;
-    if (d.retention_state) html += `<p>${stateCell(d.retention_state)}</p>`;
-    if (d.reasons) html += `<ul class="reasons">${d.reasons.map((r) => `<li>${esc(r)}</li>`).join("")}</ul>`;
-    if (d.profile) html += "<h3>Profile</h3>" + kv(d.profile);
-    html += "</div>";
-    if (d.months) html += `<div class="card"><h2>Month by month</h2><div class="table-wrap">${table(d.months, null, { num: Object.keys(d.months[0] || {}).filter((k) => k !== "month") })}</div></div>`;
-    if (d.coverage) html += `<div class="card"><h2>Data coverage</h2>${table(d.coverage)}</div>`;
-    if (d.text) html += `<div class="card"><pre class="story">${esc(d.text)}</pre></div>`;
-    html += `<div class="card" id="sugg"><h2>Suggested links for unlinked payments</h2><p class="muted">Loading…</p></div>`;
+    if (d.known === false) { out.innerHTML = `<div class="notice error">${esc(d.message)}</div>`; return; }
+    const r = d.review || {};
+    let html = `<div class="card"><h2>${esc(cid)} ${INTERVIEWS[cid] ? `<span class="badge">interview ${INTERVIEWS[cid]}</span>` : ""} ${stateCell(r.retention_state)}</h2>`;
+    html += `<h3>What happened</h3><ul class="reasons">${(d.story || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    html += `<h3>Why this state (rules of Annex 1)</h3><ul class="reasons">${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    html += `<h3>Five columns</h3>` + kv({ retention_state: r.retention_state, billpay_share_3m: r.billpay_share_3m, not_auto_matched_share_3m: r.not_auto_matched_share_3m, contribution_3m_mxn: r.contribution_3m_mxn });
+    html += "<h3>Profile</h3>" + kv(d.profile || {}) + "</div>";
+    const mix = (o) => (o && typeof o === "object" ? Object.entries(o).map(([k, v]) => `${k} ${v}`).join(" · ") : esc(o));
+    const months = (d.months || []).map((m) => ({ ...m, origin_mix: mix(m.origin_mix), provider_mix: mix(m.provider_mix), due_paid_pct: mix(m.due_paid_pct) }));
+    const mcols = ["month", "settled", "rejected", "settled_mxn", "origin_mix", "provider_mix", "credit_funded_pct", "not_auto_matched_pct", "obligations_due", "due_paid_pct", "contribution_mxn", "support_contacts", "matching_minutes"];
+    html += `<div class="card"><h2>Month by month</h2><p class="muted">due_paid_pct: share of the amount due that month paid through BillPay, outside, unknown, or still open.</p><div class="table-wrap">${table(months, mcols, {
+      num: ["settled", "rejected", "settled_mxn", "credit_funded_pct", "not_auto_matched_pct", "obligations_due", "contribution_mxn", "support_contacts", "matching_minutes"],
+      format: { settled_mxn: (v) => fmtInt(v), contribution_mxn: (v) => fmtInt(v), origin_mix: (v) => v, provider_mix: (v) => v, due_paid_pct: (v) => v } })}</div></div>`;
+    if (d.coverage && d.coverage.length) html += `<div class="card"><h2>Data coverage</h2>${table(d.coverage)}</div>`;
+    html += `<div class="card" id="sugg"><h2>Suggested links</h2><p class="muted">Loading…</p></div>`;
     out.innerHTML = html;
     renderSuggestions(cid);
   } catch (e) {
@@ -217,16 +222,23 @@ async function renderSuggestions(cid) {
   const el = $("#sugg");
   try {
     const d = await api("/api/suggestions/" + encodeURIComponent(cid));
-    const rows = d.suggestions || [];
-    if (!rows.length) { el.innerHTML = "<h2>Suggested links</h2><p class='muted'>No unlinked settled payments with a candidate invoice.</p>"; return; }
-    const cols = ["payment_id", "payment_created_at", "payment_amount", "rank", "obligation_ids", "supplier_id", "matched_amount", "confidence", "reason"];
-    el.innerHTML = `<h2>Suggested links for unlinked payments</h2>
-      <p class="muted">A person decides: accept or reject each one, then export the decisions for the matching screen. Nothing is linked automatically.</p>
+    const rows = (d.payments || []).filter((p) => p.link_status !== "LINKED_AUTO").map((p) => {
+      const top = (p.suggestions || [])[0] || {};
+      return { payment_id: p.payment_id, created_at: p.created_at, amount: p.amount, origin: p.origin, provider: p.provider,
+        link_status: p.link_status, current_link: p.current_link || "", suggested: top.obligation_ids || "—",
+        kind: top.kind || "", confidence: top.confidence || "NONE", reason: top.reason || "no candidate", agrees: top.agrees_with_current_link || "" };
+    }).sort((a, b) => (a.link_status === "UNLINKED" ? 0 : 1) - (b.link_status === "UNLINKED" ? 0 : 1) || (a.created_at < b.created_at ? 1 : -1));
+    const s = d.summary || {};
+    if (!rows.length) { el.innerHTML = "<h2>Suggested links</h2><p class='muted'>Every settled payment of this company was linked automatically.</p>"; return; }
+    const cols = ["payment_id", "created_at", "amount", "origin", "provider", "link_status", "current_link", "suggested", "kind", "confidence", "reason"];
+    el.innerHTML = `<h2>Suggested links: payments not linked automatically</h2>
+      <p class="muted">${fmtInt(s.unlinked_payments)} still unlinked (${fmtInt(s.unlinked_with_high)} with a HIGH match) · ${fmtInt(s.linked_manually)} were linked by hand · about ${fmtInt(s.est_minutes_saved_if_accepted)} minutes saved if accepted (${esc(d.minutes_per_link)} min per manual link). For payments already linked by hand, the suggestion is shown next to what the customer chose. A person decides; nothing is linked automatically.</p>
       <div class="filters"><button class="btn small" id="sugg-export">Export decisions (CSV)</button></div>
       <div class="table-wrap">${table(rows, cols.concat(["decision"]), {
-        num: ["payment_amount", "matched_amount", "rank"],
-        format: { confidence: (v) => `<span class="badge ${esc(v)}">${esc(v)}</span>`,
-          decision: (v, r) => `<span class="row-actions"><button class="btn small" data-a="ok">Accept</button><button class="btn small ghost" data-a="no">Reject</button></span>` },
+        num: ["amount"],
+        format: { amount: (v) => fmtInt(v), confidence: (v) => `<span class="badge ${esc(v)}">${esc(v)}</span>`,
+          suggested: (v, r) => esc(v) + (r.agrees === "Y" ? ' <span class="badge HIGH">= customer</span>' : r.agrees === "N" ? ' <span class="badge LOW">differs</span>' : ""),
+          decision: (v, r) => (r.link_status === "UNLINKED" && r.suggested !== "—" ? `<span class="row-actions"><button class="btn small" data-a="ok">Accept</button><button class="btn small ghost" data-a="no">Reject</button></span>` : "") },
       })}</div>`;
     const decisions = {};
     el.querySelector("tbody").onclick = (e) => {
@@ -237,7 +249,7 @@ async function renderSuggestions(cid) {
     };
     $("#sugg-export").onclick = () => {
       const lines = [cols.concat(["decision"]).join(",")].concat(rows.map((r, i) =>
-        cols.map((c) => csvCell(r[c])).concat([decisions[i] || "PENDING"]).join(",")));
+        cols.map((c) => csvCell(r[c])).concat([decisions[i] || (r.link_status === "UNLINKED" ? "PENDING" : "")]).join(",")));
       download(`${cid}_link_decisions.csv`, lines.join("\n"));
     };
   } catch (e) { el.innerHTML = `<h2>Suggested links</h2><p class="muted">${esc(e.message)}</p>`; }
@@ -257,9 +269,11 @@ function download(name, text) {
 async function renderAtRisk() {
   const rows = await api("/api/atrisk");
   const list = Array.isArray(rows) ? rows : rows.rows || [];
-  const cols = list.length ? Object.keys(list[0]).filter((k) => typeof list[0][k] !== "object") : [];
+  const cols = ["company_id", "employee_band", "finance_team_size", "erp_type", "main_provider", "unlinked_q1", "unlinked_q2", "unlinked_count_q2", "est_minutes_month", "contribution_3m_mxn", "bulk_per_file_q1", "bulk_per_file_q2", "open_suggestions_high", "risk_flags", "suggested_action"];
+  const pct = (v) => (v == null || v === "" ? "–" : (Number(v) <= 1 ? fmtPct(v) : Number(v).toFixed(0) + "%"));
   $("#atrisk-table").innerHTML = table(list, cols, { rowClass: "clickable",
-    num: cols.filter((c) => typeof list[0][c] === "number") }).replace(/^<table>|<\/table>$/g, "");
+    num: ["finance_team_size", "unlinked_q1", "unlinked_q2", "unlinked_count_q2", "est_minutes_month", "contribution_3m_mxn", "bulk_per_file_q1", "bulk_per_file_q2", "open_suggestions_high"],
+    format: { unlinked_q1: pct, unlinked_q2: pct, contribution_3m_mxn: (v) => fmtInt(v), est_minutes_month: (v) => fmtInt(v), risk_flags: (v) => esc(Array.isArray(v) ? v.join(", ") : v) } }).replace(/^<table>|<\/table>$/g, "");
   $("#atrisk-table").onclick = (e) => { const tr = e.target.closest("tr[data-i]"); if (tr) openCompany(list[+tr.dataset.i].company_id); };
   $("#dl-atrisk").onclick = (e) => { e.preventDefault(); download("at_risk.csv", [cols.join(",")].concat(list.map((r) => cols.map((c) => csvCell(r[c])).join(","))).join("\n")); };
 }

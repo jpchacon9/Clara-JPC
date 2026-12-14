@@ -260,11 +260,11 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/suggestions/"):
                 cid = unquote(path[len("/api/suggestions/"):]).strip().upper()
                 from ..matching import suggest_for_company
-                return self._json({"company_id": cid,
-                                   "suggestions": suggest_for_company(state.ds, cid)})
+                return self._json(suggest_for_company(state.ds, cid, ctx=self._ctx(state)))
             if path == "/api/atrisk":
                 from ..atrisk import at_risk
-                return self._json(state.cached("atrisk", lambda: at_risk(state.ds)))
+                return self._json(state.cached(
+                    "atrisk", lambda: at_risk(state.ds, ctx=self._ctx(state))))
             if path == "/api/retention":
                 from ..analysis import retention_curves
                 return self._json(state.cached("retention", lambda: retention_curves(state.ds)))
@@ -273,18 +273,28 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(state.cached("findings", lambda: key_findings(state.ds)))
             if path == "/api/evals":
                 from ..matching import backtest
-                return self._json(state.cached("evals", lambda: backtest(state.ds)))
+                return self._json(state.cached(
+                    "evals", lambda: backtest(state.ds, ctx=self._ctx(state))))
             return self._error(404, "not found")
         except Exception as exc:  # never leak a traceback to the browser
             sys.stderr.write("error on %s: %s: %s\n" % (path.split("/")[1:3], type(exc).__name__, exc))
             return self._error(500, "internal error: %s" % type(exc).__name__)
 
+    @staticmethod
+    def _ctx(state):
+        """Matching context (indexes, minutes per link), built once per dataset."""
+        if "ctx" not in state.cache:
+            from ..matching import get_context
+            ctx = get_context(state.ds)
+            with state.lock:
+                state.cache.setdefault("ctx", ctx)
+        return state.cache["ctx"]
+
     def _company(self, state, cid):
         if cid not in state.by_id:
             return self._error(404, "company %s is not in this dataset" % cid[:40])
         from ..company import company_data
-        data = company_data(state.ds, cid)
-        return self._json(data)
+        return self._json(company_data(state.ds, cid, ctx=self._ctx(state)))
 
     def _static(self, name):
         name = os.path.normpath(name).lstrip("/\\")

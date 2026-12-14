@@ -8,11 +8,10 @@ jobs:
     strategy:
       matrix:
         python: ["3.9", "3.12"]
+    # Official Python images: 3.9 is no longer shipped on the newest runners.
+    container: python:${{ matrix.python }}-slim
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
       - name: Five columns (one command)
         run: python -m billpay review --data data --out company_review.csv
       - name: Tests (rules, reference implementation, golden, robustness)
