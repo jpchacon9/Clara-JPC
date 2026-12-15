@@ -200,11 +200,12 @@ function slideChart(sl) {
   const fmt = c.unit === "pct" ? (v) => fmtPct(v, 0) : c.unit === "mxn" ? (v) => (v < 0 ? "−" : "") + "MXN " + (Math.abs(v) / 1e6).toFixed(2) + "M" : c.unit === "hours" ? (v) => fmtInt(v) + " h" : fmtInt;
   if (c.type === "hbars") return Charts.hbars(el, c.bars, { fmt, left: 190 });
   if (c.type === "bars") return Charts.bars(el, c.bars, { fmt, accentMode: true, valueLabels: true, barMaxWidth: 64, top: 30, bottom: c.xname ? 46 : 30, xName: c.xname, yAxisFmt: c.unit === "pct" ? (v) => Math.round(v * 100) + "%" : undefined });
-  if (c.type === "spark") return Charts.spark(el, c.points, { fmt, color: "var(--accent)", width: 3, area: 0.12, valueLabels: true, labelSize: 12, grid: { left: 10, right: 10, top: 34, bottom: 26 }, monthFmt: (m) => MONTHS_SHORT[Number(m.slice(5)) - 1] });
+  if (c.type === "spark") return Charts.spark(el, c.points, { fmt, color: "var(--accent)", width: 3, area: 0.12, valueLabels: true, labelSize: 12, grid: { left: 10, right: 10, top: 34, bottom: 26 }, monthFmt: (m) => (LANG === "en" ? MONTHS_SHORT_EN : MONTHS_SHORT)[Number(m.slice(5)) - 1] });
   if (c.type === "trajectory") return Charts.trajectory(el, c.options, { x: "Mes desde julio 2026", month: "Mes", payback: "se paga · mes {m}" });
   el.innerHTML = "";
 }
 const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const MONTHS_SHORT_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function showSlide(i, instant) {
   const d = HL.data; if (!d) return;
@@ -219,6 +220,7 @@ function showSlide(i, instant) {
   scope.className = "stage-scope" + (sl.live ? " live" : "");
   scope.textContent = sl.live ? `En vivo · ${d.segment_label}` : (sl.scope || "");
   $("#hl-value").textContent = sl.value;
+  $("#hl-value").classList.toggle("is-long", String(sl.value).length > 7);   // keeps "45% vs 18%" on one line
   $("#hl-note").textContent = sl.value_note || "";
   $("#hl-title").textContent = sl.title;
   $("#hl-body").textContent = sl.body || "";
@@ -725,6 +727,8 @@ function runTab(name) {
 function selectTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + name; });
+  // Deep link: /#decision opens that view; the overview keeps a clean URL.
+  try { history.replaceState(null, "", name === "overview" ? location.pathname + location.search : "#" + name); } catch (_) {}
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   selectTab(b.dataset.tab);
@@ -764,6 +768,12 @@ $("#zip").addEventListener("change", async (e) => {
 $("#ds-reset").addEventListener("click", () => { notice(""); setDataset("default", "packet"); });
 
 renderOverview().catch((e) => notice(e.message, true));
+function openDeepLink() {
+  const deep = (location.hash || "").slice(1);
+  if (deep && deep !== "overview" && RENDER[deep]) { selectTab(deep); runTab(deep); }
+}
+openDeepLink();
+window.addEventListener("hashchange", openDeepLink);
 populateCompanyList().catch(() => {});
 
 

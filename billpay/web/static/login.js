@@ -14,6 +14,7 @@
   var originals = new Map();
   function applyLang() {
     document.documentElement.lang = lang;
+    document.title = lang === "en" ? "Clara · Sign in to the retention radar" : "Clara · Entrar al radar de retención";
     document.querySelectorAll("[data-en]").forEach(function (el) {
       if (!originals.has(el)) originals.set(el, el.textContent);
       el.textContent = lang === "en" ? el.getAttribute("data-en") : originals.get(el);

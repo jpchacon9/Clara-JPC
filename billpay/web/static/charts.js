@@ -158,12 +158,14 @@
       o.xAxis = { type: "value", min: 12, max: 36, interval: 6, name: T(labels.x), nameLocation: "middle", nameGap: 24, ...ax, splitLine: { show: false } };
       o.yAxis = { type: "value", ...ax, axisLabel: { ...ax.axisLabel, formatter: (v) => mxn(v) } };
       o.tooltip.formatter = (ps) => `<div class="tt"><strong>${escHtml(T(labels.month) + " " + ps[0].value[0])}</strong>${ps.map((p) => `<div class="tt-row">${swatch(p.color, "line")}<span>${escHtml(p.seriesName)}</span><b>${escHtml(mxn(p.value[1]))}</b></div>`).join("")}</div>`;
+      // op.color wins ("accent" = the stage's highlight color), then op.colorIndex, then order.
+      const colorOf = (op, i) => op.color === "accent" ? t.accent : (resolve(op.color) || t.series[op.colorIndex != null ? op.colorIndex : i]);
       o.series = options.map((op, i) => ({
         name: T(op.name), type: "line", showSymbol: false, data: op.points.map((p) => [p.month, p.net]),
-        lineStyle: { width: 2, color: t.series[op.colorIndex != null ? op.colorIndex : i] }, itemStyle: { color: t.series[op.colorIndex != null ? op.colorIndex : i] },
+        lineStyle: { width: op.color === "accent" ? 3 : 2, color: colorOf(op, i) }, itemStyle: { color: colorOf(op, i) },
         endLabel: { show: true, formatter: (p) => mxn(p.value[1]), color: t.soft, fontSize: 11 },
         markLine: i === 0 ? { silent: true, symbol: "none", lineStyle: { color: t.muted, width: 1 }, label: { show: false }, data: [{ yAxis: 0 }] } : undefined,
-        markPoint: op.payback ? { symbol: "circle", symbolSize: 9, itemStyle: { color: t.series[op.colorIndex != null ? op.colorIndex : i], borderColor: t.surface, borderWidth: 2 }, label: { show: true, position: "top", formatter: T(labels.payback).replace("{m}", op.payback), color: t.ink, fontSize: 11 }, data: [{ coord: [op.payback, 0] }] } : undefined,
+        markPoint: op.payback ? { symbol: "circle", symbolSize: 9, itemStyle: { color: colorOf(op, i), borderColor: t.surface, borderWidth: 2 }, label: { show: true, position: "top", formatter: T(labels.payback).replace("{m}", op.payback), color: t.ink, fontSize: 11 }, data: [{ coord: [op.payback, 0] }] } : undefined,
       }));
       return o;
     });

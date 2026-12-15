@@ -650,6 +650,8 @@ window.EN_EXACT = {
   "sesión expirada": "session expired",
   "Salir": "Sign out",
   "Cerrar sesión": "Sign out",
+  "CALIBRACIÓN": "CALIBRATION",
+  "OPERACIÓN": "OPERATIONS",
 };
 
 window.EN_PATTERNS = [

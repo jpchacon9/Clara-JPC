@@ -133,7 +133,7 @@ def build(ds, seg="all", lang="es"):
         "kicker": L("La caída del mes 5", "The month-5 drop"),
         "value": "%s vs %s" % (_pct(V("offer.lapse_rate")), _pct(V("no_offer.lapse_rate"))),
         "value_note": L("pérdida con oferta FIN0_120 vs sin oferta", "loss with the FIN0_120 offer vs without"),
-        "title": L("La caída la causa la oferta, no el producto.", "The offer causes the drop, not the product."),
+        "title": L("La caída coincide con el fin de la oferta, no con el producto.", "The drop lines up with the offer ending, not the product."),
         "body": L("La oferta termina el día %d; las que se fueron pagaron por última vez, en mediana, el día %d. Las referidas por contador en los mismos meses, sin oferta, pierden %s."
                   % (V("offer.days_activation_to_offer_end"), V("offer.lapsed_last_payment_day_median"), _pct(V("offer.sep_dec_accountant.lapse_rate"))),
                   "The offer ends on day %d; the leavers' median last payment is day %d. Accountant referrals in the same months, without the offer, lose %s."
@@ -266,8 +266,8 @@ def build(ds, seg="all", lang="es"):
         "body": L("A + F caben en %d de las 72 semanas de ingeniería. La misma medida para las dos opciones: contribución incremental menos costo."
                   % af["eng_weeks"], "A + F fit in %d of the 72 engineering weeks. The same measure for both options: incremental contribution minus cost." % af["eng_weeks"]),
         "chart": {"type": "trajectory", "options": [
-            {"name": "A + F", "points": af["trajectory"], "payback": af["payback_month"], "colorIndex": 0},
-            {"name": L("C · Cobranza", "C · Collections"), "points": c["trajectory"], "payback": c["payback_month"], "colorIndex": 1}]},
+            {"name": "A + F", "points": af["trajectory"], "payback": af["payback_month"], "color": "accent"},
+            {"name": L("C · Cobranza", "C · Collections"), "points": c["trajectory"], "payback": c["payback_month"], "color": "#f28b82"}]},
     }
 
     slides = [s1, s2, s3, s4, s5, s6, s7, s8, s9]

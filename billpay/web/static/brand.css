@@ -171,7 +171,7 @@ input, select, textarea { border-radius: 10px; }
 .kpi small { display: block; margin-top: 6px; color: rgb(255 255 255 / .45); font-size: 11px; }
 .kpi.accent strong { color: var(--green); }
 
-.stage { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 34px; margin-top: 22px; padding: 30px 32px; min-height: 360px; border: 1px solid rgb(255 255 255 / .12); border-radius: 22px; background: linear-gradient(160deg, rgb(13 52 116 / .55), rgb(1 17 49 / .6)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .06); }
+.stage { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 34px; margin-top: 22px; padding: 30px 32px; min-height: 440px; border: 1px solid rgb(255 255 255 / .12); border-radius: 22px; background: linear-gradient(160deg, rgb(13 52 116 / .55), rgb(1 17 49 / .6)); box-shadow: inset 0 1px 0 rgb(255 255 255 / .06); }
 .stage-copy { display: flex; flex-direction: column; min-width: 0; }
 .stage-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
 .stage-index { color: rgb(255 255 255 / .45); font: 600 12px var(--mono); letter-spacing: .04em; }
@@ -180,7 +180,8 @@ input, select, textarea { border-radius: 10px; }
 .stage-scope.live { color: var(--green); }
 .stage-scope.live::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%; background: var(--green); vertical-align: 1px; animation: pulse 1.8s infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
-.stage-value { color: var(--green); font: 600 clamp(48px, 6.4vw, 92px)/.95 var(--font); letter-spacing: -.045em; font-variant-numeric: tabular-nums; }
+.stage-value { color: var(--green); font: 600 clamp(48px, 6.4vw, 92px)/.95 var(--font); letter-spacing: -.045em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stage-value.is-long { font-size: clamp(40px, 4.8vw, 70px); }
 .stage-note { margin: 10px 0 18px; color: rgb(255 255 255 / .6); font-size: 13px; }
 .stage-title { margin: 0 0 10px; color: #fff; font: 500 clamp(22px, 2.2vw, 30px)/1.15 var(--serif); letter-spacing: -.015em; text-wrap: balance; }
 .stage-body { margin: 0 0 22px; max-width: 520px; color: rgb(255 255 255 / .72); font-size: 14px; line-height: 1.6; }
