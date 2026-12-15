@@ -48,19 +48,21 @@ one the app has never seen.
 | `contribution_3m_mxn` | April–June contribution from `monthly_economics`, Decimal, `ROUND_HALF_UP` |
 
 ```mermaid
-flowchart LR
-    A([company]) --> R1{"Activated on or after<br/>2026-01-08?"}
+flowchart TD
+    A([company]) --> R1["1 · activated on or after 2026-01-08?"]
     R1 -- yes --> IMM["IMMATURE"]
-    R1 -- no --> R2{"Settled payment<br/>May 1 – Jul 5?"}
+    R1 -- no --> R2["2 · settled payment created May 1 – Jul 5?"]
     R2 -- yes --> ACT["ACTIVE"]
-    R2 -- no --> R3{"Any day Apr–Jun outside<br/>a COMPLETE coverage period?"}
+    R2 -- no --> R3["3 · any day Apr–Jun outside a COMPLETE coverage period?"]
     R3 -- yes --> INS["INSUFFICIENT_DATA"]
-    R3 -- no --> R4{"Obligations due in fewer<br/>than 2 of Apr / May / Jun?"}
+    R3 -- no --> R4["4 · obligations due in fewer than 2 of Apr / May / Jun?"]
     R4 -- yes --> ND["NOT_DUE"]
-    R4 -- no --> LAP["LAPSED"]
+    R4 -- no --> LAP["5 · LAPSED"]
+    classDef q fill:#011131,stroke:#86ea63,color:#ffffff
     classDef good fill:#e8f8e1,stroke:#2e9b4a,color:#0b3d17
     classDef bad fill:#fde8e6,stroke:#d9574c,color:#5c1610
     classDef info fill:#e6edf8,stroke:#2a55a8,color:#0b2350
+    class R1,R2,R3,R4 q
     class ACT good
     class LAP bad
     class IMM,INS,ND info
