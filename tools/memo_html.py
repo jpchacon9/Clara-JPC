@@ -31,7 +31,7 @@ while i < len(src):
         out.append("</ul>"); continue
     if l.strip(): out.append("<p>%s</p>" % inline(l))
     i += 1
-css = """@page{size:Letter;margin:11mm 12mm}body{font:8.4pt/1.3 -apple-system,Helvetica,Arial,sans-serif;color:#111}
+css = """@page{size:Letter;margin:9mm 12mm}body{font:8.4pt/1.3 -apple-system,Helvetica,Arial,sans-serif;color:#111}
 h1{font-size:12.5pt;margin:0 0 4pt}h2{font-size:9.6pt;margin:7pt 0 2pt;border-bottom:1px solid #ccc;padding-bottom:1pt}
 p{margin:2pt 0}ul{margin:1pt 0 2pt;padding-left:13pt}li{margin:0.6pt 0}li.sub{margin-left:12pt;list-style:circle}
 table{border-collapse:collapse;margin:3pt 0;width:100%}th,td{border:1px solid #ccc;padding:1.5pt 4pt;text-align:left;font-size:8pt}th{background:#f2f2f2}code{font-size:8pt}"""

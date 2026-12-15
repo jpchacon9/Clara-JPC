@@ -59,12 +59,14 @@ CLAIMS = [
     ("(segment alone: 69%)", "risk.auc_segment_baseline", lambda v: "(segment alone: %s)" % pct0(v)),
     ("216 companies it never saw", "risk.n_test", lambda v: "%d companies it never saw" % v),
     ("pays back in month 21", "invest.package.A+F.base.payback_month", lambda v: "pays back in month %d" % v),
-    ("| -618k |", "invest.A.base.net_12m", lambda v: "| -%s |" % k0(-v)),
+    ("| -882k |", "invest.package.A+F.base.net_12m", lambda v: "| -%s |" % k0(-v)),
+    ("**+323k**", "invest.package.A+F.base.net_24m", lambda v: "**+%s**" % k0(v)),
+    ("**-1.28M**", "invest.package.C.base.net_24m", lambda v: "**-%.2fM**" % (-v / 1e6)),
     ("**+1.21M a year**", "invest.A.base.exit_run_rate", lambda v: "**+%.2fM a year**" % (v / 1e6)),
     ("**-872k**", "invest.C.base.net_12m", lambda v: "**-%s**" % k0(-v)),
     ("**-0.41M a year**", "invest.C.base.exit_run_rate", lambda v: "**-%.2fM a year**" % (-v / 1e6)),
     ("-380k even in its best case", "invest.C.high.net_12m", lambda v: "-%s even in its best case" % k0(-v)),
-    ("MXN 852k", "invest.A.cost", lambda v: "MXN %s" % k0(v)),
+    ("MXN 1,116k", "derived.A+F.cost", lambda v: "MXN {:,}k".format(round(v / 1000))),
     ("MXN 598k", "invest.C.cost", lambda v: "MXN %s" % k0(v)),
 ]
 
@@ -73,6 +75,9 @@ class MemoNumbersTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.metrics = _build(load_folder(os.path.join(ROOT, "data")))[0].metrics
+        # The memo prices A and F together: the sum of the two costs in analysis.json.
+        cls.metrics["derived.A+F.cost"] = (cls.metrics["invest.A.cost"]["value"]
+                                           + cls.metrics["invest.F.cost"]["value"])
         with open(os.path.join(ROOT, "docs", "memo.md"), encoding="utf-8") as f:
             cls.memo = f.read()
 
