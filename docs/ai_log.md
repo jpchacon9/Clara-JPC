@@ -79,3 +79,24 @@ The memo uses only numbers that `tests/test_memo_numbers.py` recomputes from the
     cohort (about 40 new mid companies a quarter) and that it can only detect about a 43-point
     effect on retention, which is why the primary readout is the leading indicator.
 - **Result.** Kept the redesign and the modules; fixed the six defects above.
+
+## 7. Session tools, traffic light and charts
+
+- **Asked.** Build the tools for the live session (an unseen packet, a payment-incident desk
+  without AI, a rehearsal of the live config change, the "what changes course" signals) and
+  replace the hand-drawn SVG charts with a charting library.
+- **Kept, after checking.** The synthetic packet keeps 720 of 1,200 companies with every id
+  renamed, rows and columns shuffled, BOM and CRLF; all 720 come out with identical five
+  columns (test). The incident desk's counts add up (rejected + never linked + by hand +
+  automatic = payments; test).
+- **Rejected or corrected.**
+  - The first synthetic packet dropped companies but kept their payment allocations, so the
+    loader warned about 13,231 orphan rows. Allocations now follow the kept payments.
+  - The F traffic-light signal first said "baseline". Measured, only 4.0 new mid companies a
+    month pay one by one at day 30 (of 13.6 new mid companies). Enrolling only those, F could
+    not be read in a quarter, so the signal is "watch" and says to enrol every new mid company.
+  - Chart library: Python plotting libraries (matplotlib, plotly) would add an install step and
+    break "offline, one command". ECharts is vendored as one file, checked against the npm
+    registry's sha512, and needs no change to the page's CSP: its only dynamic-code path is a
+    fallback for browsers without `JSON.parse`. Its default tooltip uses inline styles, which
+    the CSP blocks, so every tooltip is built from classes.

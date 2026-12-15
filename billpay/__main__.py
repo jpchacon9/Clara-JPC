@@ -109,6 +109,75 @@ def cmd_simulate(args):
     return 0
 
 
+def cmd_incident(args):
+    from .incident import examples, lookup
+    ds, _ = _load(args.data)
+    if not args.query:
+        print("examples: " + " | ".join(examples(ds)))
+        return 0
+    r = lookup(ds, " ".join(args.query), args.lang)
+    if not r["ok"]:
+        print(r["error"], file=sys.stderr)
+        return 1
+    b = r["blast"]
+    print("%s (%s)" % (r["title"], r["kind"]))
+    for t in r["timeline"]:
+        print("  %-19s %s" % (t["at"], t["what"]))
+    print("payments %d · companies %d · MXN %s · rejected %d · never linked %d · linked by hand %d"
+          % (b["payments"], b["companies"], "{:,.2f}".format(b["amount_mxn"]), b["rejected"],
+             b["never_linked"], b["linked_by_hand"]))
+    for i, line in enumerate(r["checklist"], 1):
+        print("%d. %s" % (i, line))
+    return 0
+
+
+def cmd_whatif(args):
+    from .whatif import WhatIfError, run
+    ds, _ = _load(args.data)
+    changes = dict(item.partition("=")[::2] for item in args.set or [])
+    try:
+        r = run(ds, changes, sample=args.sample)
+    except WhatIfError as exc:
+        print("error: %s" % exc, file=sys.stderr)
+        return 2
+    for c in r["changes"]:
+        print("%s: %s -> %s" % (c["cut"], c["default"], c["new"]))
+    print("%d companies change state" % r["n_moved"])
+    for t in r["transitions"]:
+        print("  %-18s -> %-18s %d" % (t["from"], t["to"], t["n"]))
+    for k, n in r["column_changes"].items():
+        print("  %s changes for %d companies" % (k, n))
+    for m in r["moved"]:
+        print("  %s %s -> %s: %s" % (m["company_id"], m["from"], m["to"], m["why_after"]))
+    print("tests that exercise this cut:\n  " + ("\n  ".join(r["tests"]) or "(none)"))
+    return 0
+
+
+def cmd_synth(args):
+    from . import synth
+    from .io import load_folder
+    ds, _ = _load(args.data)
+    info = synth.build(args.data, args.out, seed=args.seed)
+    check = synth.check(ds, load_folder(args.out), info["company_map"])
+    print("wrote %d of %d companies to %s (seed %d, ids renamed, columns shuffled, BOM + CRLF)"
+          % (info["companies"], info["of"], args.out, args.seed))
+    print("five columns identical for every kept company: %s" % ("yes" if check["identical"] else
+          "NO (%d differences)" % check["n_differences"]))
+    return 0 if check["identical"] else 1
+
+
+def cmd_tripwires(args):
+    from .tripwires import build
+    ds, _ = _load(args.data)
+    r = build(ds)
+    key = "es" if args.lang == "es" else "en"
+    for s in r["signals"]:
+        print("[%-8s] %s" % (s["status"].upper(), s[key]))
+        print("           %s" % s["note_" + key])
+        print("           -> %s" % s["triggers_" + key])
+    return 0
+
+
 def cmd_eval(args):
     from .matching import backtest, format_backtest
     ds, _ = _load(args.data)
@@ -163,6 +232,17 @@ def main(argv=None):
     p.add_argument("--top", type=int, default=10)
     p = add("simulate", cmd_simulate, "A+F vs C with the memo's model; --set lever=value")
     p.add_argument("--set", action="append", help="e.g. --set a_lapse_cut=0.04 --set c_cannibal=0")
+    p = add("incident", cmd_incident, "payment incident: PAY-, BAT-, SUP-, CMP- or 'PROV_A 2026-06-15'")
+    p.add_argument("query", nargs="*")
+    p.add_argument("--lang", default="es", choices=("es", "en"))
+    p = add("whatif", cmd_whatif, "move one cut of config.py and see who changes state")
+    p.add_argument("--set", action="append", help="e.g. --set active_from=2026-06-01")
+    p.add_argument("--sample", type=int, default=10)
+    p = add("synth", cmd_synth, "write an unseen packet (renamed ids, shuffled) and check the columns")
+    p.add_argument("--out", default="out/synthetic")
+    p.add_argument("--seed", type=int, default=7)
+    p = add("tripwires", cmd_tripwires, "the bet's traffic light: what would change course")
+    p.add_argument("--lang", default="es", choices=("es", "en"))
     p = add("eval", cmd_eval, "backtest the suggester against MANUAL links")
     p.add_argument("--min-precision", type=float, default=None)
     p = add("analysis", cmd_analysis, "compute the numbers behind the memo")

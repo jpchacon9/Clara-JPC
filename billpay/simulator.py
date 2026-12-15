@@ -128,7 +128,11 @@ def simulate(ds, levers: Dict[str, float] = None) -> dict:
         return {"incremental_12m": round(inc), "cost": round(cost), "net_12m": round(net12),
                 "net_24m": round(inc + exit_rr - cost), "exit_run_rate_annual": round(exit_rr),
                 "payback_month": _payback_month(net12, exit_rr), "eng_weeks": eng,
-                "parts": {kk: round(vv) for kk, vv in parts.items()}}
+                "parts": {kk: round(vv) for kk, vv in parts.items()},
+                # From month 12 on, the result moves at the month-12 run rate (the model is
+                # a 12-month total, not monthly, inside the first year).
+                "trajectory": [{"month": mm, "net": round(net12 + (mm - 12) * exit_rr / 12.0)}
+                               for mm in range(12, 37)]}
 
     af = option(a_new + a_risk + f_inc, a_exit + f_exit, a_cost + f_cost,
                 p["a_eng_weeks"] + COSTS["F"][0],

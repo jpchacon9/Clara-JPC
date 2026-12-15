@@ -32,6 +32,10 @@ writes a partial result. Values it cannot parse are reported as warnings.
 | `python3 -m billpay eval` | Backtests the suggester against the links customers made by hand (their own links hidden first) |
 | `python3 -m billpay atrisk --out out/at_risk.csv` | Active mid-size companies whose payments are going unlinked, with the next action for CS |
 | `python3 -m billpay analysis --out out` | Every number behind the memo: `out/analysis.json`, `out/analysis.md`, `out/interviews.md` |
+| `python3 -m billpay incident PAY-034186` | A payment incident without AI: a payment, bulk file (`BAT-`), supplier, company or `"PROV_A 2026-06-26"`; timeline, who is affected, how much, what to do |
+| `python3 -m billpay whatif --set active_from=2026-06-01` | Rehearse the live change: who changes state if one cut of `config.py` moves, why, and which tests cover it (the file is not touched) |
+| `python3 -m billpay synth --out out/synthetic --seed 7` | Writes a packet the app has never seen (ids renamed, rows and columns shuffled, BOM, CRLF, an unknown column) and checks the five columns come out the same |
+| `python3 -m billpay tripwires` | The memo's "what changes course", measured: each signal, its threshold and what it triggers |
 | `python3 -m billpay serve` | The web app on http://127.0.0.1:8000 |
 | `python3 -m unittest discover -s tests` | The test suite (all of it, ~40 s) |
 
@@ -53,20 +57,27 @@ All commands take `--data <folder>`; the default is `./data`.
 
 ## Web app
 
-`python3 -m billpay serve` starts the web app. Its nine views are:
+`python3 -m billpay serve` starts the web app. Charts use Apache ECharts, vendored in
+`billpay/web/static/vendor/` (Apache-2.0, integrity checked against the npm registry when added),
+so the app still runs offline and installs nothing. Its twelve views are:
 - **Panorama:** a clickable breakdown of apparent inactivity, cohort curves, portfolio states, and key findings.
 - **Decisión:** a simulator of the memo's investment model. Move its assumptions (A's lapse cut,
   ship month, engineering weeks; C's volume, fee, credit cannibalisation) and see A + F and C on
   the same measure at 12 and 24 months, with payback month. A test pins that the defaults give the
   memo's numbers.
+- **Semáforo:** the memo's conditions for changing course, each measured monthly with its
+  threshold and what crossing it triggers.
 - **Compañías / Ficha:** filters for state, offer, channel and team size, sortable measures, account activity, rule explanations, and link suggestions.
 - **Riesgo y alertas:** the early-warning model (below), its validation on unseen companies, and
   the alerts to work before the next month-end close, with a text summary CS can copy.
 - **Prioridad CS:** a deterministic worklist ranked by money at risk and payment friction.
+- **Incidente:** the payment-incident desk (same as the `incident` command), deterministic.
 - **Cobertura:** row counts, source coverage periods, missing critical values, and loader warnings.
 - **Experimento:** the A/F retention protocol with a reproducible balanced historical sample plan,
   plus the real (prospective) cohort size and the smallest effect it can detect.
 - **Evaluación:** a backtest of the suggester against links customers made by hand.
+- **Ensayo:** rehearse the session: move a cut and see who changes state and which tests cover it;
+  generate an unseen packet and check that every company keeps its five columns.
 
 Suggestion decisions and experiment follow-up fields are saved in the current browser's local
 storage and can be exported to CSV. They are not shared with other users or stored by the server.
@@ -151,10 +162,14 @@ billpay/experiment.py  A/F sample plan and prospective power
 billpay/risk.py      early-warning score (logistic regression, stdlib)
 billpay/alerts.py    alerts before the month-end close
 billpay/simulator.py A+F vs C with the memo's model and movable assumptions
+billpay/tripwires.py the bet's traffic light (what would change course)
+billpay/incident.py  payment incident desk (no AI)
+billpay/whatif.py    move one cut of config.py and compare
+billpay/synth.py     unseen packet generator + five-column check
 billpay/i18n.py      Spanish for the server's generated text
 billpay/copilot.py   portfolio copilot (Claude), validation, rate limit, deterministic fallback
 billpay/openai_copilot.py  company copilot (OpenAI)
-billpay/web/         stdlib HTTP server + one page (no external scripts; en.js holds the English UI)
+billpay/web/         stdlib HTTP server + one page (no CDN: ECharts is vendored; en.js holds the English UI)
 tests/               unittest suite, including an independent reference implementation
 docs/                memo, assumptions, analysis, interviews, AI log
 ```

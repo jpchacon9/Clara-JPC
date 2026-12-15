@@ -40,13 +40,16 @@
   <nav class="tabs" role="tablist" aria-label="Vistas de cartera">
     <button role="tab" data-tab="overview" aria-controls="tab-overview" aria-selected="true">01 <span>Panorama</span></button>
     <button role="tab" data-tab="decision" aria-controls="tab-decision">02 <span>Decisión</span></button>
-    <button role="tab" data-tab="review" aria-controls="tab-review">03 <span>Compañías</span></button>
-    <button role="tab" data-tab="company" aria-controls="tab-company">04 <span>Ficha</span></button>
-    <button role="tab" data-tab="risk" aria-controls="tab-risk">05 <span>Riesgo y alertas</span></button>
-    <button role="tab" data-tab="atrisk" aria-controls="tab-atrisk">06 <span>Prioridad CS</span></button>
-    <button role="tab" data-tab="quality" aria-controls="tab-quality">07 <span>Cobertura</span></button>
-    <button role="tab" data-tab="experiment" aria-controls="tab-experiment">08 <span>Experimento</span></button>
-    <button role="tab" data-tab="evals" aria-controls="tab-evals">09 <span>Evaluación</span></button>
+    <button role="tab" data-tab="tripwires" aria-controls="tab-tripwires">03 <span>Semáforo</span></button>
+    <button role="tab" data-tab="review" aria-controls="tab-review">04 <span>Compañías</span></button>
+    <button role="tab" data-tab="company" aria-controls="tab-company">05 <span>Ficha</span></button>
+    <button role="tab" data-tab="risk" aria-controls="tab-risk">06 <span>Riesgo y alertas</span></button>
+    <button role="tab" data-tab="atrisk" aria-controls="tab-atrisk">07 <span>Prioridad CS</span></button>
+    <button role="tab" data-tab="incident" aria-controls="tab-incident">08 <span>Incidente</span></button>
+    <button role="tab" data-tab="quality" aria-controls="tab-quality">09 <span>Cobertura</span></button>
+    <button role="tab" data-tab="experiment" aria-controls="tab-experiment">10 <span>Experimento</span></button>
+    <button role="tab" data-tab="evals" aria-controls="tab-evals">11 <span>Evaluación</span></button>
+    <button role="tab" data-tab="rehearsal" aria-controls="tab-rehearsal">12 <span>Ensayo</span></button>
   </nav>
 
   <main id="workspace" class="workspace">
@@ -105,6 +108,11 @@
       <div id="sim-view"></div>
     </section>
 
+    <section id="tab-tripwires" class="tab" role="tabpanel" tabindex="0" aria-label="Semáforo de la apuesta" hidden>
+      <div class="page-title"><p class="eyebrow">APUESTA A + F <span>/</span> QUÉ NOS HARÍA CAMBIAR DE RUMBO</p><h1>El semáforo de la apuesta.</h1><p>Cada condición del memo, medida con la data: el valor de hoy, el umbral y lo que se hace si se cruza.</p></div>
+      <div id="tripwires-view"></div>
+    </section>
+
     <section id="tab-review" class="tab" role="tabpanel" tabindex="0" aria-label="Revisión de compañías" hidden>
       <div class="page-title"><p class="eyebrow">ANEXO 1 <span>/</span> <span id="review-total-label">1,200 COMPAÑÍAS</span></p><h1>Revisión individual</h1><p>El estado y las cuatro métricas, con la regla que las produjo.</p></div>
       <div class="filters review-filters"><input id="f-search" type="search" placeholder="Buscar por ID…" aria-label="Buscar compañía">
@@ -133,6 +141,13 @@
       <article class="panel"><div class="panel-head"><div><p class="eyebrow">COLA DE TRABAJO</p><h2>Antes del próximo cierre</h2></div><a class="btn btn-quiet" id="dl-atrisk" href="#">Descargar CSV</a></div><div class="table-wrap"><table id="atrisk-table"></table></div></article>
     </section>
 
+    <section id="tab-incident" class="tab" role="tabpanel" tabindex="0" aria-label="Incidente de pagos" hidden>
+      <div class="page-title"><p class="eyebrow">OPERACIÓN <span>/</span> SIN IA</p><h1>Un incidente de pagos, en un minuto.</h1><p>Escribe un pago, un archivo masivo, un proveedor, una compañía o un proveedor y día. Todo sale de los ocho archivos; nada se genera.</p></div>
+      <form class="incident-search" id="incident-form"><input id="incident-q" maxlength="80" autocomplete="off" spellcheck="false" placeholder="PAY-034186 · BAT-004949 · SUP-… · CMP-10088 · PROV_A 2026-06-26" aria-label="Qué buscar"><button class="btn btn-dark" type="submit">Revisar</button></form>
+      <div class="chips incident-examples" id="incident-examples"></div>
+      <div id="incident-view"></div>
+    </section>
+
     <section id="tab-quality" class="tab" role="tabpanel" tabindex="0" aria-label="Calidad y cobertura de datos" hidden>
       <div class="page-title"><p class="eyebrow">CONFIANZA EN LOS DATOS</p><h1>Qué vemos y qué falta.</h1><p>La cobertura condiciona qué estados pueden juzgarse. Las advertencias del cargador quedan visibles para revisión.</p></div>
       <div id="quality-view"></div>
@@ -146,6 +161,13 @@
     <section id="tab-evals" class="tab" role="tabpanel" tabindex="0" aria-label="Evaluación del sugeridor" hidden>
       <div class="page-title"><p class="eyebrow">CONCILIACIÓN <span>/</span> CONTRA ELECCIONES HUMANAS</p><h1>¿Cuándo ayuda el sugeridor?</h1><p>Replay de pagos ligados manualmente, ocultando antes sus propias asignaciones.</p></div>
       <div id="eval-summary" class="eval-summary"></div><article class="panel eval-panel"><div class="eval-chart-head"><div><p class="eyebrow">CALIDAD POR VENTANA</p><h2>¿Cuánto historial necesita?</h2></div><span>Replay con pagos manuales ocultos</span></div><div id="eval-chart" class="eval-chart"></div></article><div class="eval-bottom"><article class="panel"><div class="panel-head"><div><p class="eyebrow">ROBUSTEZ</p><h2>Prueba fuera de muestra</h2></div></div><div id="eval-holdout"></div></article><article class="panel"><div class="panel-head"><div><p class="eyebrow">LÍMITES DEL PAQUETE</p><h2>Qué no prueba este score</h2></div></div><div id="eval-caveats"></div></article></div><details class="eval-details"><summary>Ver desglose técnico por proveedor y tipo de sugerencia</summary><div id="evals"></div></details>
+    </section>
+    <section id="tab-rehearsal" class="tab" role="tabpanel" tabindex="0" aria-label="Ensayo de la sesión" hidden>
+      <div class="page-title"><p class="eyebrow">SESIÓN EN VIVO <span>/</span> ENSAYO</p><h1>Ensayar antes de que lo pidan.</h1><p>Mover un corte de <code>config.py</code> y ver quién cambia de estado, y correr la app sobre un paquete que nunca vio.</p></div>
+      <div class="rehearsal-grid">
+        <article class="panel" id="whatif-panel"><p class="eyebrow">CAMBIO EN VIVO</p><h2>Mover un corte</h2><p class="muted small">No toca el archivo: compara el review con el corte del Anexo 1 y con el nuevo.</p><form id="whatif-form" class="whatif-form"></form><div id="whatif-out"></div></article>
+        <article class="panel" id="synth-panel"><p class="eyebrow">DATA QUE NO HABÍA VISTO</p><h2>Paquete nuevo en un clic</h2><p class="muted small">Toma 60% de las compañías, les cambia todos los ids, revuelve filas y columnas, agrega una columna desconocida y escribe con BOM y fin de línea de Windows. Cada compañía debe salir con las mismas cinco columnas.</p><div class="synth-controls"><label>Semilla <input id="synth-seed" type="number" min="0" max="9999" value="7"></label><button class="btn btn-dark" id="synth-run" type="button">Generar y revisar</button></div><div id="synth-out"></div></article>
+      </div>
     </section>
     <footer class="page-foot"><span>CLARA <b>·</b> REVISIÓN DE CARTERA</span><span>Reglas deterministas <i>·</i> decisiones humanas <i>·</i> trazabilidad visible</span></footer>
   </main>
@@ -173,6 +195,8 @@
     </form>
     <p class="drawer-foot">Las respuestas usan solo las métricas y fichas de esta app. Las 5 columnas del review nunca las decide la IA.</p>
   </aside>
+  <script src="/static/vendor/echarts.min.js"></script>
+  <script src="/static/charts.js"></script>
   <script src="/static/en.js"></script>
   <script src="/static/app.js"></script>
 </body>

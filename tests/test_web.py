@@ -146,6 +146,21 @@ class WebServerTests(unittest.TestCase):
         s, _ = self.request("GET", "/api/risk/CMP-99999")
         self.assertEqual(s, 404)
 
+    def test_session_tool_endpoints(self):
+        for path in ("/api/tripwires", "/api/incident/examples", "/api/incident?q=PROV_A%202026-06-26",
+                     "/api/whatif/cuts", "/api/whatif?active_from=2026-06-01", "/static/vendor/echarts.min.js",
+                     "/static/charts.js"):
+            s, _ = self.request("GET", path)
+            self.assertEqual(s, 200, path)
+        s, raw = self.request("GET", "/api/whatif?active_from=nonsense")
+        self.assertEqual(s, 400)
+        s, raw = self.request("GET", "/api/synth?seed=2")
+        body = json.loads(raw)
+        self.assertEqual(s, 200)
+        self.assertTrue(body["check"]["identical"])
+        s, _ = self.request("GET", "/api/summary?ds=" + body["ds"])
+        self.assertEqual(s, 200)
+
     def test_experiment_reports_prospective_power(self):
         _, raw = self.request("GET", "/api/experiment/retention")
         pr = json.loads(raw)["prospective"]

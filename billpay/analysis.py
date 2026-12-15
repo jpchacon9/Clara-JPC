@@ -1845,6 +1845,30 @@ def key_findings(ds: Dataset) -> List[dict]:
     return _findings(_build(ds)[0])
 
 
+def _section_robustness(ctx: Ctx, o: Out):
+    """Payback of the bet, and the early-warning model's validation (billpay.risk)."""
+    pk = o.tables["investment"]["packages"]
+    for name in ("A+F", "C"):
+        b = pk[name]["base"]
+        per_month = b["exit_run_rate_annual"] / 12.0
+        month = None
+        if b["net_12m"] >= 0:
+            month = 12
+        elif per_month > 0:
+            m = 12 + (-b["net_12m"]) / per_month
+            month = int(m) + 1 if m <= 36 else None
+        o.put("invest.package.%s.base.payback_month" % name, month,
+              "month (Jul 2026 = 1) when 12m net plus the month-12 run rate turns positive; "
+              "None if not within 36 months", "month")
+    from .risk import build as risk_build   # lazy: risk imports this module
+    m = risk_build(ctx.ds)["model"]
+    o.put("risk.auc_test", m["auc_test"], "early-warning model AUC on held-out companies "
+          "(first 30 days + signup profile)", "share")
+    o.put("risk.auc_segment_baseline", m["auc_segment_baseline"],
+          "AUC of the segment-only lapse rate on the same held-out companies", "share")
+    o.put("risk.n_test", m["n_test"], "held-out companies used to validate the model")
+
+
 def decision_snapshot(ds: Dataset) -> dict:
     """Small, structured decision view sourced from the investment model."""
     out, _, _ = _build(ds)
@@ -1893,6 +1917,7 @@ def _build(ds: Dataset):
     _section_value(ctx, o)
     _section_who_buys(ctx, o)
     _section_investment(ctx, o)
+    _section_robustness(ctx, o)
     interviews = _interviews(ctx, o)
     ctx._built = (o, curves, interviews)
     return ctx._built

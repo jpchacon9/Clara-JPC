@@ -337,8 +337,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/risk":
                 from ..risk import build as risk_build
                 r = state.cached("risk", lambda: risk_build(state.ds))
-                return self._json({"model": r["model"],
-                                   "scores": sorted(r["scores"].values(), key=lambda x: -x["probability"])})
+                levels = {}
+                for sc in r["scores"].values():
+                    key = (sc["state"], sc["level"])
+                    levels[key] = levels.get(key, 0) + 1
+                # The model card and a summary; one company's score is /api/risk/<id>.
+                return self._json({"model": r["model"], "n_scored": len(r["scores"]),
+                                   "levels_by_state": [{"state": k[0], "level": k[1], "n": v}
+                                                       for k, v in sorted(levels.items())]})
             if path.startswith("/api/risk/"):
                 from ..risk import build as risk_build
                 cid = path.rsplit("/", 1)[1]
@@ -358,6 +364,33 @@ class Handler(BaseHTTPRequestHandler):
                 if not levers:
                     return self._json(state.cached("simulate_default", lambda: simulate(state.ds)))
                 return self._json(simulate(state.ds, levers))
+            if path == "/api/tripwires":
+                from ..tripwires import build as tw_build
+                return self._json(state.cached("tripwires", lambda: tw_build(state.ds)))
+            if path == "/api/incident/examples":
+                from ..incident import examples
+                return self._json({"examples": state.cached("incident_examples", lambda: examples(state.ds))})
+            if path == "/api/incident":
+                from ..incident import lookup
+                return self._json(lookup(state.ds, (q.get("q") or [""])[0][:80], LANG.value))
+            if path == "/api/whatif/cuts":
+                from ..whatif import cuts
+                return self._json({"cuts": cuts(LANG.value)})
+            if path == "/api/whatif":
+                from ..whatif import EDITABLE, WhatIfError, run
+                changes = {k: v[0][:80] for k, v in q.items() if k in EDITABLE and v}
+                try:
+                    out = run(state.ds, changes)
+                    if LANG.value != "en":
+                        from ..i18n import translate
+                        for m in out["moved"]:
+                            m["why_before"] = translate(m["why_before"], "es")
+                            m["why_after"] = translate(m["why_after"], "es")
+                    return self._json(out)
+                except WhatIfError as exc:
+                    return self._error(400, str(exc))
+            if path == "/api/synth":
+                return self._synth(q)
             if path == "/api/data-quality":
                 from ..quality import report
                 return self._json(state.cached("data_quality", lambda: report(state.ds)))
@@ -372,6 +405,29 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # never leak a traceback to the browser
             sys.stderr.write("error on %s: %s: %s\n" % (path.split("/")[1:3], type(exc).__name__, exc))
             return self._error(500, "internal error: %s" % type(exc).__name__)
+
+    def _synth(self, q):
+        """Build an unseen packet from the case packet, load it as a dataset, and check
+        that every kept company's five columns are unchanged."""
+        from .. import synth
+        try:
+            seed = max(0, min(9999, int((q.get("seed") or ["7"])[0][:6])))
+        except ValueError:
+            seed = 7
+        source = REGISTRY.get("default")
+        with tempfile.TemporaryDirectory(prefix="billpay-synth-") as tmp:
+            info = synth.build(source.ds.folder, tmp, seed=seed)
+            ds = load_folder(tmp)
+            check = synth.check(source.ds, ds, info["company_map"])
+            state = State(ds, "synthetic packet, seed %d" % seed)
+        key = uuid.uuid4().hex[:12]
+        REGISTRY.put(key, state)
+        out = state.summary()
+        out.update({"ds": key, "seed": seed, "companies": info["companies"], "of": info["of"],
+                    "rows": info["rows"], "check": {k: v for k, v in check.items() if k != "differences"},
+                    "differences": check["differences"][:10],
+                    "sample_ids": sorted(info["company_map"].items())[:5]})
+        return self._json(out)
 
     @staticmethod
     def _ctx(state):

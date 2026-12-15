@@ -2,7 +2,7 @@
 /* BillPay review UI. Vanilla JS, no external requests (strict CSP). */
 
 const STATES = ["ACTIVE", "LAPSED", "NOT_DUE", "INSUFFICIENT_DATA", "IMMATURE"];
-const FIELD_LABELS = { rank: "#", probability: "Riesgo", stake_mxn_month: "En juego al mes (MXN)", why: "Por qué", action: "Acción",
+const FIELD_LABELS = { state: "Estado", from: "Antes", to: "Después", why_after: "Por qué ahora", amount_mxn: "Monto · MXN", status: "Estatus", link: "Conciliación", rank: "#", probability: "Riesgo", stake_mxn_month: "En juego al mes (MXN)", why: "Por qué", action: "Acción",
   company_id: "ID compañía", retention_state: "Estado", billpay_share_3m: "Share BillPay 3m",
   not_auto_matched_share_3m: "Sin auto-match 3m", contribution_3m_mxn: "Contribución 3m · MXN",
   acquisition_channel: "Canal", offer_code: "Oferta", employee_band: "Tamaño", finance_team_size: "Equipo fin.",
@@ -197,39 +197,8 @@ function stateBar(st, n) {
 
 /* Line chart: series = [{name, color, dash, points:[[x,y],...]}], y in percent. */
 function lineChart(el, series, opts) {
-  series = series.filter((s) => s.points && s.points.length);
-  if (!series.length) { el.innerHTML = '<p class="muted">No hay puntos suficientes para trazar esta curva.</p>'; return; }
-  const W = 760, H = 300, m = { l: 48, r: 16, t: 23, b: 39 };
-  const xs = series.flatMap((s) => s.points.map((p) => p[0]));
-  const x0 = Math.min(...xs), x1 = Math.max(...xs);
-  const y0 = opts.yMin != null ? opts.yMin : 0, y1 = opts.yMax != null ? opts.yMax : 100;
-  const X = (v) => m.l + ((v - x0) / Math.max(1, x1 - x0)) * (W - m.l - m.r);
-  const Y = (v) => m.t + (1 - (v - y0) / (y1 - y0)) * (H - m.t - m.b);
-  let g = "";
-  for (let v = y0; v <= y1; v += 20) g += `<line class="chart-grid" x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"></line><text x="${m.l - 9}" y="${Y(v) + 4}" text-anchor="end">${v}%</text>`;
-  const xStep = opts.xStep || (x1 - x0 > 10 ? 2 : 1);
-  for (let v = x0; v <= x1; v++) if ((v - x0) % xStep === 0 || v === x1) g += `<text x="${X(v)}" y="${H - m.b + 19}" text-anchor="middle">${v}</text>`;
-  if (opts.markerX && opts.markerX >= x0 && opts.markerX <= x1) g += `<line class="chart-marker" x1="${X(opts.markerX)}" x2="${X(opts.markerX)}" y1="${m.t}" y2="${H - m.b}"></line><text class="chart-marker-label" x="${X(opts.markerX) + 6}" y="${m.t + 11}">${esc(opts.markerLabel || "")}</text>`;
-  series.forEach((s) => {
-    const d = s.points.map((p, i) => `${i ? "L" : "M"}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join("");
-    g += `<path class="chart-line" d="${d}" fill="none" stroke="${s.color}" stroke-width="3" ${s.dash ? 'stroke-dasharray="6 5"' : ""} stroke-linejoin="round" stroke-linecap="round"></path>`;
-    s.points.forEach((p) => { if (p[0] === x0 || p[0] === x1 || (opts.markerX && p[0] === opts.markerX)) g += `<circle cx="${X(p[0])}" cy="${Y(p[1])}" r="3.4" fill="${s.color}"></circle>`; });
-  });
-  g += `<line id="xhair" y1="${m.t}" y2="${H - m.b}" class="chart-xhair" visibility="hidden"></line>`;
-  g += `<rect x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${H - m.t - m.b}" fill="transparent" id="hit"></rect>`;
-  el.innerHTML = `<div class="chart-legend">${series.map((s, i) => `<span><i class="key-${i % 5}${s.dash ? " dash" : ""}"></i>${esc(s.name)}</span>`).join("")}</div><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || "Gráfica")}">${g}</svg>`;
-  // The swatch takes the line's own color (set from JS: the CSP forbids inline style attributes).
-  el.querySelectorAll(".chart-legend i").forEach((key, i) => { key.style.background = series[i].color; });
-  const svg = el.querySelector("svg"), hair = el.querySelector("#xhair");
-  el.querySelector("#hit").addEventListener("mousemove", (e) => {
-    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-    const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
-    const xv = Math.max(x0, Math.min(x1, Math.round(x0 + ((loc.x - m.l) / (W - m.l - m.r)) * (x1 - x0))));
-    hair.setAttribute("x1", X(xv)); hair.setAttribute("x2", X(xv)); hair.setAttribute("visibility", "visible");
-    const rows = series.map((s) => { const p = s.points.reduce((a, b) => Math.abs(b[0] - xv) < Math.abs(a[0] - xv) ? b : a); return `<div>${esc(s.name)}: <strong>${p[1].toFixed(1)}%</strong></div>`; }).join("");
-    showTip(e, `<strong>Periodo ${xv}</strong>${rows}`);
-  });
-  el.querySelector("#hit").addEventListener("mouseleave", () => { hair.setAttribute("visibility", "hidden"); hideTip(); });
+  // ECharts (charts.js): one y-scale, crosshair tooltip, legend in each line's own color.
+  Charts.lines(el, series, { ...opts, xLabel: opts.xLabel || "Periodo", yMax: opts.yMax != null ? opts.yMax : 100 });
 }
 
 let RETENTION_DATA = null;
@@ -402,49 +371,17 @@ function openCompany(cid) {
   renderCompany(cid);
 }
 function companyTrend(months) {
-  // Two charts, one scale each (never a dual axis): settled payments as bars, and the
-  // share of the month's payments that did not link by themselves as a 0–100% line.
-  const rows = (months || []).slice(-12);
-  if (!rows.length) return '<p class="muted">No hay actividad mensual para mostrar.</p>';
-  const W = 820, m = { l: 42, r: 18, t: 14, b: 30 };
-  const step = (W - m.l - m.r) / rows.length;
-  const xLabels = (H) => rows.map((r, i) => (i % 2 === 0 || i === rows.length - 1)
-    ? `<text x="${m.l + i * step + step / 2}" y="${H - 9}" text-anchor="middle">${esc(r.month.slice(2))}</text>` : "").join("");
-  // 1) settled payments per month
-  const H1 = 190, base1 = H1 - m.b;
-  const max = Math.max(1, ...rows.map((r) => Number(r.settled || 0)));
-  const top = max <= 4 ? max : Math.ceil(max / 2) * 2;
-  let a = "";
-  [0, .5, 1].forEach((f) => {
-    const y = m.t + (base1 - m.t) * (1 - f);
-    a += `<line class="chart-grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"></line><text x="${m.l - 9}" y="${y + 3}" text-anchor="end">${Math.round(top * f)}</text>`;
-  });
-  rows.forEach((r, i) => {
-    const x = m.l + i * step + step * .23, bw = step * .54;
-    const h = Number(r.settled || 0) / top * (base1 - m.t), y = base1 - h;
-    a += `<rect class="activity-bar" x="${x}" y="${y}" width="${bw}" height="${Math.max(1, h)}" rx="2"><title>${esc(r.month)}: ${fmtInt(r.settled)} pagos liquidados</title></rect>`;
-  });
-  a += xLabels(H1);
-  // 2) % of the month's payments not auto-matched
-  const H2 = 150, base2 = H2 - m.b;
-  let b = "";
-  [0, 50, 100].forEach((v) => {
-    const y = base2 - (v / 100) * (base2 - m.t);
-    b += `<line class="chart-grid" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"></line><text x="${m.l - 9}" y="${y + 3}" text-anchor="end">${v}%</text>`;
-  });
-  const pts = [];
-  rows.forEach((r, i) => {
-    if (r.not_auto_matched_pct == null || !Number(r.settled)) return;
-    pts.push({ x: m.l + i * step + step / 2, y: base2 - (Number(r.not_auto_matched_pct) / 100) * (base2 - m.t), r });
-  });
-  if (pts.length > 1) b += `<path class="activity-line" d="${pts.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join("")}"></path>`;
-  pts.forEach((p) => { b += `<circle class="activity-point" cx="${p.x}" cy="${p.y}" r="3.5"><title>${esc(p.r.month)}: ${Number(p.r.not_auto_matched_pct).toFixed(0)}% de ${fmtInt(p.r.settled)} pagos sin auto-match</title></circle>`; });
-  b += xLabels(H2);
-  return `<div class="company-chart-legend"><span><i class="bar-key"></i>Pagos liquidados por mes</span></div>` +
-    `<svg class="company-chart" viewBox="0 0 ${W} ${H1}" role="img" aria-label="Pagos liquidados por mes">${a}</svg>` +
-    `<div class="company-chart-legend second"><span><i class="line-key"></i>% de pagos sin auto-match</span></div>` +
-    `<svg class="company-chart" viewBox="0 0 ${W} ${H2}" role="img" aria-label="% de pagos sin auto-match por mes">${b}</svg>`;
+  // Two charts, one scale each (never a dual axis), drawn after the HTML is in the page.
+  if (!(months || []).length) return '<p class="muted">No hay actividad mensual para mostrar.</p>';
+  return `<p class="chart-title">Pagos liquidados por mes</p><div class="echart-box h190" id="trend-paid"></div><p class="chart-title">% de pagos que no se ligaron solos</p><div class="echart-box h150" id="trend-unlinked"></div>`;
 }
+function drawCompanyTrend(months) {
+  const rows = (months || []).slice(-12);
+  if (!rows.length || !$("#trend-paid")) return;
+  Charts.bars($("#trend-paid"), rows.map((r) => ({ label: r.month.slice(2), value: Number(r.settled || 0), title: `${fmtInt(r.settled)} pagos liquidados` })), { seriesName: "Pagos liquidados", color: "var(--series-1)", minInterval: 1 });
+  Charts.bars($("#trend-unlinked"), rows.map((r) => ({ label: r.month.slice(2), value: r.not_auto_matched_pct == null || !Number(r.settled) ? 0 : Number(r.not_auto_matched_pct), title: r.not_auto_matched_pct == null || !Number(r.settled) ? "sin pagos" : `${Number(r.not_auto_matched_pct).toFixed(0)}% de ${fmtInt(r.settled)} pagos` })), { seriesName: "Sin auto-match", color: "var(--series-2)", yMax: 100, yAxisFmt: "{value}%", threshold: 20, thresholdLabel: "20%" });
+}
+
 async function renderCompany(cid) {
   CURRENT_CID = cid;
   const chipCompany = $("#chip-company"); if (chipCompany) chipCompany.hidden = false;
@@ -478,6 +415,7 @@ async function renderCompany(cid) {
       statusNote.textContent = `Motor: ${copilotStatus.model}. Solo se envían datos de esta ficha cuando lo solicitas.`;
       explainButton.addEventListener("click", () => explainCompany(cid));
     }
+    drawCompanyTrend(d.months);
     renderCompanyRisk(cid); renderSuggestions(cid);
   } catch (e) {
     out.innerHTML = `<div class="notice error">${esc(e.message)}</div>`;
@@ -611,7 +549,7 @@ async function renderEvals() {
     { name: "Precisión top 1", color: "var(--series-1)", points: r.tuning_grid.map((x) => [x.window_days, x.precision_at_1 * 100]) },
     { name: "Cobertura", color: "var(--series-3)", dash: true, points: r.tuning_grid.map((x) => [x.window_days, x.coverage * 100]) },
   ];
-  lineChart($("#eval-chart"), series, { label: "Precisión y cobertura del sugeridor por ventana de búsqueda", xStep: 7, markerX: r.params.window_days, markerLabel: "Configuración usada" });
+  lineChart($("#eval-chart"), series, { label: "Precisión y cobertura del sugeridor por ventana de búsqueda", xStep: 7, xLabel: "Ventana en días:", markerX: r.params.window_days, markerLabel: "Configuración usada" });
   $("#eval-holdout").innerHTML = `<div class="holdout-split"><div><strong>${fmtInt(r.holdout.tune_even_ids.n_payments)}</strong><span>pagos de ajuste</span><b>${fmtPct(r.holdout.tune_even_ids.precision_at_1,1)} precisión</b></div><div class="split-mark">→</div><div><strong>${fmtInt(r.holdout.report_odd_ids.n_payments)}</strong><span>pagos fuera de muestra</span><b>${fmtPct(r.holdout.report_odd_ids.precision_at_1,1)} precisión</b></div></div><p>La separación es por ID par/impar, no por tiempo. Es útil como comprobación de implementación, pero no sustituye una evaluación en libros con más competencia entre facturas.</p>`;
   $("#eval-caveats").innerHTML = `<div class="evidence-stat"><strong>${fmtInt(r.companies_with_repeated_amounts)}</strong><span>compañías con facturas abiertas repetidas por importe</span></div><p>En este paquete, los ${fmtInt(r.n_payments)} pagos del replay tenían un solo candidato. Por eso el 100% no demuestra que el ranking resuelva ambigüedades.</p><p>La prueba sí confirma que la referencia para ligar pagos existe y respalda probar el reintento cuando llega el detalle tardío de Proveedor A.</p>`;
   const groups = Object.entries(r.by_kind || {}).map(([name, x]) => ({ segment: name, n_payments: x.n_payments, high_share: x.high_share, precision: x.precision_at_1 }));
@@ -619,14 +557,30 @@ async function renderEvals() {
 }
 
 /* ---------- tabs, upload ---------- */
-const RENDER = { overview: renderOverview, decision: renderSimulator, risk: renderRisk, review: renderReview, company: () => {}, atrisk: renderAtRisk, quality: renderQuality, experiment: renderExperiment, evals: renderEvals };
+const RENDER = { overview: renderOverview, decision: renderSimulator, tripwires: renderTripwires, incident: renderIncident, rehearsal: renderRehearsal, risk: renderRisk, review: renderReview, company: () => {}, atrisk: renderAtRisk, quality: renderQuality, experiment: renderExperiment, evals: renderEvals };
+// A view that fails never stays on "loading…": it shows what failed and a retry button.
+function runTab(name) {
+  return Promise.resolve().then(() => RENDER[name]()).catch((e) => {
+    const tab = document.getElementById("tab-" + name);
+    const box = document.createElement("div");
+    box.className = "load-error";
+    box.innerHTML = `<strong>No se pudo cargar esta vista.</strong><span>${esc(e.message || String(e))}</span><button type="button" class="btn btn-quiet">Reintentar</button>`;
+    if (tab) {
+      tab.querySelectorAll(".loading-line, .load-error").forEach((x) => x.remove());
+      const host = tab.querySelector("[id$='-view']") || tab;
+      host.prepend(box);
+      box.querySelector("button").onclick = () => { box.remove(); runTab(name); };
+    }
+    notice(e.message, true);
+  });
+}
 function selectTab(name) {
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", b.dataset.tab === name));
   document.querySelectorAll(".tab").forEach((t) => { t.hidden = t.id !== "tab-" + name; });
 }
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   selectTab(b.dataset.tab);
-  Promise.resolve(RENDER[b.dataset.tab]()).catch((e) => notice(e.message, true));
+  runTab(b.dataset.tab);
 }));
 $("#f-search").addEventListener("input", () => { REVIEW_PAGE = 0; drawReview(); });
 ["#f-state", "#f-offer", "#f-channel", "#f-size", "#f-sort"].forEach((id) => $(id).addEventListener("change", () => { REVIEW_PAGE = 0; drawReview(); }));
@@ -681,7 +635,7 @@ function setLanguage(lang) {
   LANG = lang;
   try { localStorage.setItem("bp.lang", lang); } catch (_) {}
   const tab = currentTab();
-  const done = tab === "company" && CURRENT_CID ? renderCompany(CURRENT_CID) : Promise.resolve(RENDER[tab] && RENDER[tab]());
+  const done = tab === "company" && CURRENT_CID ? renderCompany(CURRENT_CID) : runTab(tab);
   Promise.resolve(done).catch((e) => notice(e.message, true)).finally(applyLanguage);
   applyLanguage();
 }
@@ -821,20 +775,14 @@ async function renderRisk() {
     <div><span>COMPAÑÍAS DE PRUEBA</span><strong>${fmtInt(m.n_test)}</strong><small>entrenado con ${fmtInt(m.n_train)}; separación fija por id</small></div>
     <div><span>ALERTAS ANTES DEL CIERRE</span><strong>${fmtInt(al.alerts.length)}</strong><small>${fmtMXN(al.stake_mxn_month_total)} al mes en juego</small></div></div>`;
   // calibration: predicted vs observed on the held-out set, one axis (both are rates)
-  const W = 420, H = 300, mg = { l: 44, r: 16, t: 16, b: 40 };
-  const X = (v) => mg.l + v * (W - mg.l - mg.r), Y = (v) => H - mg.b - v * (H - mg.t - mg.b);
-  let cal = "";
-  [0, .25, .5, .75, 1].forEach((v) => { cal += `<line class="chart-grid" x1="${mg.l}" x2="${W - mg.r}" y1="${Y(v)}" y2="${Y(v)}"></line><text x="${mg.l - 8}" y="${Y(v) + 3}" text-anchor="end">${v * 100}%</text><text x="${X(v)}" y="${H - mg.b + 16}" text-anchor="middle">${v * 100}%</text>`; });
-  cal += `<line class="calib-ideal" x1="${X(0)}" y1="${Y(0)}" x2="${X(1)}" y2="${Y(1)}"></line>`;
-  cal += `<text x="${(W + mg.l) / 2}" y="${H - 6}" text-anchor="middle">Probabilidad predicha</text>`;
-  m.calibration_test.forEach((b) => { cal += `<circle class="calib-dot" cx="${X(b.predicted)}" cy="${Y(b.observed)}" r="${Math.max(5, Math.sqrt(b.n) * 1.4)}"><title>${fmtPct(b.predicted, 0)} predicho · ${fmtPct(b.observed, 0)} observado · ${b.n} compañías</title></circle>`; });
-  const calib = `<article class="panel"><p class="eyebrow">CALIBRACIÓN</p><h2>Cuando dice 80%, ¿pasa 80%?</h2><p class="muted small">Cada punto es un grupo de compañías de prueba; su tamaño, cuántas son. Sobre la diagonal, la probabilidad coincide con lo que pasó.</p><svg class="calib-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Calibración del modelo">${cal}</svg></article>`;
+  const calib = `<article class="panel"><p class="eyebrow">CALIBRACIÓN</p><h2>Cuando dice 80%, ¿pasa 80%?</h2><p class="muted small">Cada punto es un grupo de compañías de prueba; su tamaño, cuántas son. Sobre la diagonal, la probabilidad coincide con lo que pasó.</p><div class="echart-box h300" id="calib-chart"></div></article>`;
   const maxW = Math.max(...m.coefficients.map((c) => Math.abs(c.weight)));
   const weights = `<article class="panel"><p class="eyebrow">QUÉ MIRA EL MODELO</p><h2>Pesos, de mayor a menor</h2><p class="muted small">Hacia la derecha sube el riesgo, hacia la izquierda lo baja. Flujo de pago comparado contra archivo masivo.</p><div class="weights">${m.coefficients.slice(0, 10).map((c) => `<div class="weight-row"><span>${esc(L(c.label))}</span><div class="weight-track"><i class="${c.weight > 0 ? "up" : "down"}" data-w="${(Math.abs(c.weight) / maxW) * 50}"></i></div><b>${c.weight > 0 ? "+" : "−"}${Math.abs(c.weight).toFixed(2)}</b></div>`).join("")}</div></article>`;
   const filters = ["ALL", "EARLY_RISK", "FRICTION_RISING"].map((k) => `<button type="button" class="chip${ALERT_FILTER === k ? " on" : ""}" data-k="${k}">${k === "ALL" ? "Todas" : KIND_ALERT[k]} <b>${k === "ALL" ? al.alerts.length : al.counts[k]}</b></button>`).join("");
   const alertHead = `<article class="panel alerts-panel"><div class="panel-head"><div><p class="eyebrow">ESTA SEMANA</p><h2>Alertas antes del cierre del ${esc(al.close)}</h2><p class="muted small">Hacer antes del ${esc(al.due)}. Orden: dinero en juego al mes (probabilidad × contribución).</p></div><div class="alert-actions"><button class="btn btn-quiet" id="alerts-copy">Copiar resumen para CS</button><button class="btn btn-dark" id="alerts-csv">Descargar CSV</button></div></div><div class="chips alert-filters">${filters}</div><div class="table-wrap" id="alerts-table"></div><details class="digest"><summary>Ver el resumen de texto</summary><pre id="alerts-digest"></pre></details></article>`;
   view.innerHTML = kpis + `<div class="risk-grid">${calib}${weights}</div>` + alertHead + `<p class="risk-foot">${esc(LANG === "en" ? m.caveat : "Asociación, no causa. Solo usa los primeros 30 días y el perfil de alta; nunca cambia las cinco columnas del review.")}</p>`;
   view.querySelectorAll(".weight-track i").forEach((i) => { i.style.width = i.dataset.w + "%"; });
+  Charts.calibration($("#calib-chart"), m.calibration_test, { x: "Probabilidad predicha", y: "Se fueron de verdad", group: "Grupo de compañías de prueba", n: "Compañías" });
   $("#alerts-digest").textContent = al.digest;
   const draw = () => {
     const rows = al.alerts.filter((a) => ALERT_FILTER === "ALL" || a.kind === ALERT_FILTER);
@@ -881,8 +829,9 @@ async function renderSimulator() {
     const verdict = r.better_12m === r.better_24m
       ? (w24 >= 0 ? `${r.better_24m} gana en los dos horizontes.` : `${r.better_24m} pierde menos en los dos horizontes; ninguna se paga a 24 meses.`)
       : (w12 >= 0 ? `${r.better_12m} gana en 12 meses` : `${r.better_12m} pierde menos en 12 meses`) + "; " + (w24 >= 0 ? `${r.better_24m} gana a 24 meses.` : `${r.better_24m} pierde menos a 24 meses.`);
-    $("#sim-out").innerHTML = `<div class="sim-verdict"><p class="eyebrow">LECTURA</p><h2>${esc(verdict)}</h2><p class="muted small">${r.capacity.both_fit ? "Las dos caben en las 72 semanas" : "Las dos juntas no caben en las 72 semanas"} (A + F ${r.capacity.eng_weeks_A_F}, ambas ${r.capacity.eng_weeks_both}).</p></div>${card("A+F", af, "A + F · LIGAR CADA PAGO Y MEDIR")}${card("C", c, "C · PILOTO DE COBRANZA")}<p class="risk-foot">Mismo modelo que el memo. Con los supuestos del memo da A + F −882,166 / +322,854 y C −872,401 / −1,284,002 (un test lo verifica).</p>`;
+    $("#sim-out").innerHTML = `<div class="sim-verdict"><p class="eyebrow">LECTURA</p><h2>${esc(verdict)}</h2><p class="muted small">${r.capacity.both_fit ? "Las dos caben en las 72 semanas" : "Las dos juntas no caben en las 72 semanas"} (A + F ${r.capacity.eng_weeks_A_F}, ambas ${r.capacity.eng_weeks_both}).</p></div><article class="panel sim-trajectory"><p class="eyebrow">RESULTADO ACUMULADO</p><h2>Cuándo se paga cada opción</h2><p class="muted small">Desde el mes 12, cada opción avanza a su ritmo del mes 12. El primer año es un total, no mes a mes.</p><div class="echart-box h260" id="sim-chart"></div></article>${card("A+F", af, "A + F · LIGAR CADA PAGO Y MEDIR")}${card("C", c, "C · PILOTO DE COBRANZA")}<p class="risk-foot">Mismo modelo que el memo. Con los supuestos del memo da A + F −882,166 / +322,854 y C −872,401 / −1,284,002 (un test lo verifica).</p>`;
     $("#sim-out").querySelectorAll(".sim-bar i").forEach((i) => { i.style.width = i.dataset.w + "%"; });
+    Charts.trajectory($("#sim-chart"), [{ name: "A + F", points: af.trajectory, payback: af.payback_month, colorIndex: 0 }, { name: "C · cobranza", points: c.trajectory, payback: c.payback_month, colorIndex: 1 }], { x: "Mes desde julio 2026", month: "Mes", payback: "se paga · mes {m}" });
   };
   draw(base);
   const update = () => {
@@ -894,3 +843,118 @@ async function renderSimulator() {
   $("#sim-reset").onclick = () => { view.querySelectorAll("input[type=range]").forEach((i) => { i.value = base.defaults[i.dataset.k]; view.querySelector(`[data-o="${i.dataset.k}"]`).textContent = SIM_UI[i.dataset.k].fmt(base.defaults[i.dataset.k]); }); draw(base); };
 }
 const SIM_PARTS = { new_mid_kept: "Medianas nuevas que se quedan", at_risk_kept: "Cuentas en riesgo retenidas", experiment: "Efecto del experimento F", collection_fees: "Comisiones de cobranza", spei_fees: "Comisiones SPEI nuevas", credit_margin_lost: "Margen de crédito que se pierde" };
+
+/* ===== Bet traffic light (tripwires) ===== */
+const TW_STATUS = { ok: "Se sostiene", watch: "Vigilar", tripped: "Cambiar de rumbo", baseline: "Línea base", pending: "Pendiente" };
+function twValue(sg) {
+  if (sg.value == null) return "–";
+  if (sg.unit === "share") return fmtPct(sg.value, 1);
+  if (sg.unit === "minutes") return `${fmtInt(Math.round(sg.value / 60))} h`;
+  if (sg.unit === "per_month") return `${Number(sg.value).toFixed(1)} al mes`;
+  if (sg.unit === "date") return esc(sg.value);
+  return fmtInt(sg.value);
+}
+async function renderTripwires() {
+  const view = $("#tripwires-view");
+  view.innerHTML = '<div class="loading-line">Midiendo las condiciones del memo…</div>';
+  const r = await api("/api/tripwires");
+  const order = ["tripped", "watch", "ok", "pending", "baseline"];
+  const summary = order.filter((k) => r.counts[k]).map((k) => `<div class="tw-count ${k}"><i></i><strong>${r.counts[k]}</strong><span>${TW_STATUS[k]}</span></div>`).join("");
+  view.innerHTML = `<div class="tw-summary">${summary}</div><div class="tw-grid">${r.signals.map((sg, i) => `
+    <article class="panel tw-card ${sg.status}">
+      <div class="tw-head"><span class="tw-badge ${sg.status}">${TW_STATUS[sg.status]}</span>${sg.threshold != null && sg.unit === "share" ? `<small>umbral ${fmtPct(sg.threshold, 1)}</small>` : sg.threshold != null && sg.unit === "per_month" ? `<small>umbral ${sg.threshold} al mes</small>` : ""}</div>
+      <h3>${esc(L({ es: sg.es, en: sg.en }))}</h3>
+      <div class="tw-value">${twValue(sg)}</div>
+      ${sg.series.length ? `<div class="echart-box h110" id="tw-spark-${i}"></div>` : `<div class="tw-date">Primera lectura: <b>${esc(sg.value)}</b></div>`}
+      <p class="tw-note">${esc(L({ es: sg.note_es, en: sg.note_en }))}</p>
+      <p class="tw-trigger"><b>Si se cruza:</b> ${esc(L({ es: sg.triggers_es, en: sg.triggers_en }))}</p>
+    </article>`).join("")}</div>
+    <p class="risk-foot">Meses completos, enero a junio de 2026. “Línea base” es el problema medido antes de A: es lo que la apuesta tiene que mover.</p>`;
+  r.signals.forEach((sg, i) => {
+    if (!sg.series.length) return;
+    const fmt = sg.unit === "share" ? (v) => fmtPct(v, 1) : sg.unit === "minutes" ? (v) => `${fmtInt(v)} min` : (v) => fmtInt(v);
+    const color = { tripped: "var(--rust)", watch: "var(--series-3)", ok: "var(--series-1)", baseline: "var(--series-5)" }[sg.status];
+    Charts.spark($(`#tw-spark-${i}`), sg.series, { fmt, threshold: sg.unit === "share" ? sg.threshold : sg.unit === "per_month" ? sg.threshold : null, color });
+  });
+}
+
+/* ===== Payment incident desk ===== */
+const LINK_NAMES = { AUTO_CREATE: "Ligado al crearse", AUTO_MATCHER: "Ligado por el conciliador", MANUAL: "Ligado a mano", NEVER: "Nunca se ligó", REJECTED: "Rechazado" };
+async function renderIncident() {
+  const ex = await api("/api/incident/examples").catch(() => ({ examples: [] }));
+  $("#incident-examples").innerHTML = ex.examples.map((q) => `<button type="button" class="chip" data-q="${esc(q)}">${esc(q)}</button>`).join("");
+  $("#incident-examples").onclick = (e) => { const b = e.target.closest("[data-q]"); if (b) { $("#incident-q").value = b.dataset.q; runIncident(b.dataset.q); } };
+  $("#incident-form").onsubmit = (e) => { e.preventDefault(); runIncident($("#incident-q").value); };
+  if (!$("#incident-view").innerHTML && ex.examples.length) { $("#incident-q").value = ex.examples[0]; runIncident(ex.examples[0]); }
+}
+async function runIncident(q) {
+  const view = $("#incident-view");
+  if (!q || !q.trim()) return;
+  view.innerHTML = '<div class="loading-line">Buscando en los ocho archivos…</div>';
+  const r = await api("/api/incident?q=" + encodeURIComponent(q.trim()));
+  if (!r.ok) { view.innerHTML = `<div class="notice">${esc(r.error)}</div>`; return; }
+  const b = r.blast;
+  const kpis = [
+    ["Pagos", fmtInt(b.payments), `${fmtInt(b.companies)} ${b.companies === 1 ? "compañía" : "compañías"}`],
+    ["Monto", fmtMXN(b.amount_mxn), `${fmtMXN(b.amount_at_risk_mxn)} rechazado o sin ligar`],
+    ["Rechazados", fmtInt(b.rejected), "el dinero no salió o regresó"],
+    ["Sin ligar", fmtInt(b.never_linked), `${fmtInt(b.linked_by_hand)} ligados a mano`],
+  ];
+  const parts = [
+    { label: "Ligados solos", value: b.linked_automatically, color: "var(--series-1)" },
+    { label: "Ligados a mano", value: b.linked_by_hand, color: "var(--series-3)" },
+    { label: "Nunca se ligaron", value: b.never_linked, color: "var(--series-2)" },
+    { label: "Rechazados", value: b.rejected, color: "var(--series-5)" },
+  ].filter((p) => p.value);
+  view.innerHTML = `<div class="incident-head"><p class="eyebrow">${esc(r.kind.replace("_", " ").toUpperCase())}</p><h2>${esc(r.title)}</h2></div>
+    <section class="company-kpis">${kpis.map(([l, v, sub]) => `<div><span>${l}</span><strong>${v}</strong><small>${esc(sub)}</small></div>`).join("")}</section>
+    <article class="panel"><p class="eyebrow">QUÉ PASÓ CON CADA PAGO</p><div class="echart-box h40" id="incident-split"></div><div class="legend incident-legend">${parts.map((p) => `<span>${svgBox(p.color)}${esc(p.label)} <b>${fmtInt(p.value)}</b></span>`).join("")}</div></article>
+    <div class="incident-grid"><article class="panel"><p class="eyebrow">QUÉ HACER, EN ORDEN</p><ol class="incident-steps">${r.checklist.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></article>
+    <article class="panel"><p class="eyebrow">LÍNEA DE TIEMPO</p>${r.timeline.length ? `<ul class="timeline">${r.timeline.map((t) => `<li><time>${esc(t.at || "—")}</time><span>${esc(t.what)}</span></li>`).join("")}</ul>` : '<p class="muted small">Sin eventos puntuales: mira la lista de pagos.</p>'}
+    <p class="eyebrow tw-sub">A QUIÉN AVISAR PRIMERO</p><div class="table-wrap">${table(b.top_companies, ["company_id", "payments", "state"], { rowClass: "clickable", num: ["payments"], format: { state: (v) => stateCell(v) } })}</div></article></div>
+    <details class="eval-details"><summary>Ver los ${fmtInt(r.payments.length)} pagos${r.truncated ? ` (y ${fmtInt(r.truncated)} más)` : ""}</summary><div class="table-wrap">${table(r.payments, ["payment_id", "company_id", "created_at", "origin", "provider", "amount_mxn", "status", "link"], { num: ["amount_mxn"], format: { amount_mxn: (v) => fmtInt(v), link: (v) => esc(LINK_NAMES[v] || v) } })}</div></details>`;
+  view.querySelectorAll(".incident-grid tr[data-i]").forEach((tr) => tr.addEventListener("click", () => openCompany(b.top_companies[+tr.dataset.i].company_id)));
+  if (parts.length) Charts.split($("#incident-split"), parts, { height: 26 });
+}
+
+/* ===== Session rehearsal: live config change + unseen packet ===== */
+async function renderRehearsal() {
+  const { cuts } = await api("/api/whatif/cuts");
+  const form = $("#whatif-form");
+  form.innerHTML = `<label>Corte<select id="whatif-cut">${cuts.map((c) => `<option value="${esc(c.cut)}" data-default="${esc(c.default)}">${esc(c.label)}</option>`).join("")}</select></label><label>Valor nuevo<input id="whatif-value" maxlength="80" autocomplete="off"></label><button class="btn btn-dark" type="submit">Comparar</button><p class="muted small" id="whatif-default"></p>`;
+  const sel = $("#whatif-cut"), val = $("#whatif-value");
+  const presets = { active_from: "2026-06-01", immature_from: "2025-12-01", not_due_min_months: "3", contribution_months: "2026-05,2026-06", coverage_from: "2026-05-01", coverage_to: "2026-06-15", active_to: "2026-06-30 23:59:59" };
+  const sync = () => { const o = sel.selectedOptions[0]; $("#whatif-default").textContent = `Anexo 1: ${o.dataset.default}`; val.value = presets[sel.value] || o.dataset.default; };
+  sel.value = "active_from"; sel.onchange = sync; sync();
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const out = $("#whatif-out");
+    out.innerHTML = '<div class="loading-line">Corriendo el review dos veces…</div>';
+    try {
+      const r = await api(`/api/whatif?${encodeURIComponent(sel.value)}=${encodeURIComponent(val.value)}`);
+      const states = STATES.map((st) => ({ st, a: r.states_before[st] || 0, b: r.states_after[st] || 0 }));
+      out.innerHTML = `<div class="whatif-headline"><strong>${fmtInt(r.n_moved)}</strong><span>${r.n_moved === 1 ? "compañía cambia" : "compañías cambian"} de estado</span></div>
+        <table class="data whatif-states"><thead><tr><th>Estado</th><th class="num">Anexo 1</th><th class="num">Con el cambio</th><th class="num">Diferencia</th></tr></thead><tbody>${states.map((x) => `<tr><td>${stateCell(x.st)}</td><td class="num">${fmtInt(x.a)}</td><td class="num">${fmtInt(x.b)}</td><td class="num ${x.b - x.a ? "delta" : "muted"}">${x.b - x.a > 0 ? "+" : ""}${x.b - x.a}</td></tr>`).join("")}</tbody></table>
+        ${Object.keys(r.column_changes).length ? `<p class="small">${Object.entries(r.column_changes).map(([k, n]) => `${esc(FIELD_LABELS[k] || k)}: cambia en ${fmtInt(n)} compañías`).join(" · ")}</p>` : ""}
+        ${r.moved.length ? `<details open><summary>Quiénes y por qué (${fmtInt(Math.min(12, r.n_moved))} de ${fmtInt(r.n_moved)})</summary><div class="table-wrap">${table(r.moved.slice(0, 12), ["company_id", "from", "to", "why_after"], { rowClass: "clickable", cellClass: { why_after: "wrap" }, format: { from: (v) => stateCell(v), to: (v) => stateCell(v) } })}</div></details>` : '<p class="muted small">Con la data del caso, este corte no mueve a ninguna compañía.</p>'}
+        <p class="eyebrow tw-sub">EL CAMBIO, EN UNA LÍNEA</p><pre class="code-line">${r.edit.map(esc).join("\n")}</pre>
+        <p class="eyebrow tw-sub">TESTS QUE LO CUBREN</p>${r.tests.length ? `<ul class="test-list">${r.tests.map((t) => `<li><code>${esc(t)}</code></li>`).join("")}</ul><pre class="code-line">python3 -m unittest tests.test_config_change -v</pre>` : '<p class="muted small">Ningún test nombra este corte: escribir uno antes del cambio.</p>'}`;
+      out.querySelectorAll("tr[data-i]").forEach((tr) => tr.addEventListener("click", () => openCompany(r.moved[+tr.dataset.i].company_id)));
+    } catch (err) { out.innerHTML = `<div class="notice error">${esc(err.message)}</div>`; }
+  };
+  $("#synth-run").onclick = async () => {
+    const out = $("#synth-out");
+    const seed = Math.max(0, Math.min(9999, parseInt($("#synth-seed").value || "7", 10) || 0));
+    out.innerHTML = '<div class="loading-line">Generando el paquete y corriendo el review…</div>';
+    try {
+      const r = await api("/api/synth?seed=" + seed);
+      const ok = r.check.identical;
+      out.innerHTML = `<div class="synth-verdict ${ok ? "ok" : "bad"}"><strong>${ok ? "Idénticas" : "Diferencias"}</strong><span>${ok ? `Las cinco columnas coinciden en las ${fmtInt(r.check.companies_checked)} compañías del paquete nuevo.` : `${fmtInt(r.check.n_differences)} diferencias: revisar antes de entregar.`}</span></div>
+        ${kv({ "Compañías": `${fmtInt(r.companies)} de ${fmtInt(r.of)}`, "Pagos": fmtInt(r.rows.payments), "Ejemplo de id nuevo": r.sample_ids.length ? `${esc(r.sample_ids[0][0])} → ${esc(r.sample_ids[0][1])}` : "–" })}
+        <div class="echart-box h40" id="synth-split"></div><div class="legend">${STATES.filter((st) => r.check.states[st]).map((st) => `<span>${svgBox(STATE_COLOR[st])}${esc(STATE_NAMES[st])} <b>${fmtInt(r.check.states[st])}</b></span>`).join("")}</div>
+        <button class="btn btn-quiet" id="synth-open" type="button">Explorar este paquete en la app</button>`;
+      Charts.split($("#synth-split"), STATES.filter((st) => r.check.states[st]).map((st) => ({ label: STATE_NAMES[st], value: r.check.states[st], color: STATE_COLOR[st] })), { height: 22 });
+      $("#synth-open").onclick = () => setDataset(r.ds, `Paquete sintético · semilla ${r.seed}`);
+    } catch (err) { out.innerHTML = `<div class="notice error">${esc(err.message)}</div>`; }
+  };
+}
