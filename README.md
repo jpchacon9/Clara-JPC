@@ -205,14 +205,20 @@ docs/                memo, assumptions, analysis, interviews, AI log
 **Deploying prod on EasyPanel:**
 1. Create an App service with source GitHub `jpchacon9/Clara-JPC`, branch `main`, build type
    Dockerfile.
-2. Set the environment variables `APP_USER` and `APP_PASS`. The app requires basic-auth when
-   both are set.
+2. Set the environment variables `APP_USER` and `APP_PASS` (12+ characters). A server bound
+   beyond localhost **fails closed**: without both, or with a shorter password, every route
+   except `/healthz` answers 503 and no data is served.
 3. Map the domain to port `8000` and enable HTTPS (Let's Encrypt). `/healthz` is open, for
    the health check.
 4. Turn on auto-deploy, so a merge to `main` redeploys.
 
 **Security in prod:**
-- HTTPS, and basic-auth compared in constant time.
+- HTTPS (HSTS when the proxy says HTTPS), and basic-auth compared in constant time.
+- Fails closed when public without good credentials; 10 failed sign-ins per client in 15
+  minutes lock that client for the rest of the window (429).
+- Text responses are gzipped on request; vendored assets are cached a day, API answers never.
+- On start the server warms its own caches for the first views, so the first visitor waits
+  less; the page shows a progress bar and skeletons while anything loads.
 - **ZIP uploads:**
   - capped at 20 MB compressed and 200 MB expanded;
   - only the eight expected file names are read, and paths inside the ZIP are ignored;

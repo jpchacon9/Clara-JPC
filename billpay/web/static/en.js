@@ -645,6 +645,8 @@ window.EN_EXACT = {
   "Contribución 3 meses": "3-month contribution",
   "al mes · promedio abr–jun": "a month · Apr–Jun average",
   "Este servidor corre una versión anterior de la app. Detenlo y vuelve a iniciarlo con python3 -m billpay serve.": "This server runs an older version of the app. Stop it and start it again with python3 -m billpay serve.",
+  "Calculando los hallazgos con la data del caso…": "Computing the findings from the case data…",
+  "Cargando": "Loading",
 };
 
 window.EN_PATTERNS = [

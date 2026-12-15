@@ -45,14 +45,29 @@ const fmtMXN = (n) => (n == null || n === "" ? "–" : "MXN " + Number(n).toLoca
 const fmtSignedMXN = (n) => (n == null || n === "" ? "–" : (Number(n) < 0 ? "−" : "+") + fmtMXN(Math.abs(Number(n))));
 const fmtPct = (n, d = 0) => (n == null || n === "" ? "–" : (Number(n) * 100).toFixed(d) + "%");
 
+/* Thin progress bar under the header while any request is in flight. */
+let INFLIGHT = 0, LOAD_T = null;
+function loading(d) {
+  INFLIGHT = Math.max(0, INFLIGHT + d);
+  const bar = document.getElementById("loadbar");
+  if (!bar) return;
+  clearTimeout(LOAD_T);
+  if (INFLIGHT > 0) { bar.classList.remove("done"); bar.classList.add("on"); }
+  else { bar.classList.add("done"); LOAD_T = setTimeout(() => bar.classList.remove("on", "done"), 400); }
+}
+
 async function api(path) {
   const key = DS + "|" + LANG + "|" + path;
   if (cache[key]) return cache[key];
   const params = [];
   if (DS !== "default") params.push("ds=" + encodeURIComponent(DS));
   if (LANG === "en") params.push("lang=en");
-  const res = await fetch(path + (params.length ? (path.includes("?") ? "&" : "?") + params.join("&") : ""));
-  const body = await res.json().catch(() => ({ error: "bad response" }));
+  loading(1);
+  let res, body;
+  try {
+    res = await fetch(path + (params.length ? (path.includes("?") ? "&" : "?") + params.join("&") : ""));
+    body = await res.json().catch(() => ({ error: "bad response" }));
+  } finally { loading(-1); }
   if (!res.ok) throw new Error(body.error || res.statusText);
   cache[key] = body;
   return body;
@@ -107,10 +122,11 @@ function stateCell(s) {
 
 /* ---------- overview ---------- */
 async function renderOverview() {
+  const hl = renderHighlights(HL.segment);
   const [story, summary] = await Promise.all([api("/api/story"), api("/api/summary")]);
   $("#portfolio-title").textContent = `Las ${fmtInt(summary.companies)} compañías`;
   $("#story-panel-title").innerHTML = `${fmtInt(story.inactive_30d)} parecen perdidas.<br>Solo ${fmtInt(story.truly_lapsed)} lo están.`;
-  await renderHighlights(HL.segment);
+  await hl;
   renderInactivity(story);
   stateBar(story.states, story.states.ACTIVE + story.states.LAPSED + story.states.NOT_DUE + story.states.INSUFFICIENT_DATA + story.states.IMMATURE);
   const [curve, findings] = await Promise.all([api("/api/retention"), api("/api/findings")]);
@@ -144,7 +160,10 @@ async function renderHighlights(segment) {
   $("#seg-slicer").innerHTML = `<span class="slicer-label">VER</span>` + d.segments.map((s) =>
     `<button type="button" role="radio" data-seg="${esc(s.id)}" aria-checked="${s.id === d.segment}">${esc(s.label)} <small>${fmtInt(s.n)}</small></button>`).join("");
   $("#seg-slicer").querySelectorAll("button[data-seg]").forEach((b) => b.addEventListener("click", () => {
-    if (b.dataset.seg !== HL.segment) renderHighlights(b.dataset.seg).catch((e) => notice(e.message, true));
+    if (b.dataset.seg === HL.segment) return;
+    $("#seg-slicer").querySelectorAll("button").forEach((x) => x.setAttribute("aria-checked", x === b));
+    $("#hl-stage").classList.add("is-busy");
+    renderHighlights(b.dataset.seg).catch((e) => notice(e.message, true)).finally(() => $("#hl-stage").classList.remove("is-busy"));
   }));
   const k = d.kpis;
   const cells = [
@@ -155,6 +174,9 @@ async function renderHighlights(segment) {
     ["contrib", "Contribución 3 meses", fmtMXN(k.contribution_3m), `${fmtInt(k.companies)} compañías`, false, k.contribution_3m, (v) => "MXN " + (v / 1e6).toFixed(2) + "M"],
   ];
   const host = $("#pano-kpis");
+  if (host.classList.contains("is-loading")) { host.innerHTML = ""; host.classList.remove("is-loading"); host.removeAttribute("aria-busy"); }
+  const stg = $("#hl-stage"); stg.classList.remove("is-loading"); stg.removeAttribute("aria-busy");
+  $("#hl-chart").querySelectorAll(".sk-chart, .sk-caption").forEach((x) => x.remove());
   if (!host.children.length) {
     host.innerHTML = cells.map(([id, label, , , acc]) => `<div class="kpi${acc ? " accent" : ""}" data-k="${id}"><span>${esc(label)}</span><strong>—</strong><small></small></div>`).join("");
   }
@@ -672,8 +694,13 @@ async function renderEvals() {
 /* ---------- tabs, upload ---------- */
 const RENDER = { overview: renderOverview, decision: renderSimulator, tripwires: renderTripwires, incident: renderIncident, rehearsal: renderRehearsal, risk: renderRisk, review: renderReview, company: () => {}, atrisk: renderAtRisk, quality: renderQuality, experiment: renderExperiment, evals: renderEvals };
 // A view that fails never stays on "loading…": it shows what failed and a retry button.
+const SKELETON = '<div class="tab-skeleton" aria-busy="true" aria-label="Cargando"><div class="sk sk-line sk-w30"></div><div class="sk-row"><span class="sk sk-card"></span><span class="sk sk-card"></span><span class="sk sk-card"></span></div><div class="sk sk-block"></div></div>';
 function runTab(name) {
+  const tab = document.getElementById("tab-" + name);
+  const view = tab && tab.querySelector("[id$='-view']");
+  if (view && !view.children.length) view.innerHTML = SKELETON;
   return Promise.resolve().then(() => RENDER[name]()).catch((e) => {
+    if (view) view.querySelectorAll(".tab-skeleton").forEach((x) => x.remove());
     const tab = document.getElementById("tab-" + name);
     const box = document.createElement("div");
     box.className = "load-error";

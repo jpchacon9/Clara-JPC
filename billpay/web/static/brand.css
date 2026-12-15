@@ -225,3 +225,46 @@ input, select, textarea { border-radius: 10px; }
 @media (prefers-reduced-motion: reduce) {
   .stage.swap .stage-copy > *, .stage.swap .stage-chart, .stage-scope.live::before { animation: none; }
 }
+
+/* ---------- Loading: progress bar, skeletons, spinners ---------- */
+.loadbar { position: fixed; top: 0; left: 0; right: 0; z-index: 200; height: 3px; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.loadbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--green), #b7f59f); box-shadow: 0 0 10px rgb(134 234 99 / .6); }
+.loadbar.on { opacity: 1; }
+.loadbar.on i { animation: loadgrow 2.4s cubic-bezier(.1, .7, .2, 1) forwards; }
+.loadbar.done i { width: 100% !important; animation: none; transition: width .25s; }
+@keyframes loadgrow { from { width: 0; } to { width: 88%; } }
+
+.sk { display: block; border-radius: 8px; background: linear-gradient(90deg, var(--paper-deep) 0%, var(--line) 50%, var(--paper-deep) 100%); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+.pano .sk { background-image: linear-gradient(90deg, rgb(255 255 255 / .06) 0%, rgb(255 255 255 / .14) 50%, rgb(255 255 255 / .06) 100%); }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.sk-chip { display: inline-block; width: 120px; height: 36px; border-radius: 999px; }
+.sk-line { height: 11px; margin: 4px 0; }
+.sk-w30 { width: 30%; } .sk-w40 { width: 45%; } .sk-w60 { width: 62%; }
+.sk-num { width: 55%; height: 28px; margin: 10px 0 8px; border-radius: 8px; }
+.kpi-sk { min-height: 98px; }
+
+.stage.is-loading .stage-copy > *:not(.stage-meta) { visibility: hidden; }
+.stage.is-loading .stage-copy { position: relative; }
+.stage.is-loading .stage-copy::before, .stage.is-loading .stage-copy::after { content: ""; position: absolute; left: 0; border-radius: 12px; background: linear-gradient(90deg, rgb(255 255 255 / .06), rgb(255 255 255 / .14), rgb(255 255 255 / .06)); background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+.stage.is-loading .stage-copy::before { top: 40px; width: 62%; height: 80px; }
+.stage.is-loading .stage-copy::after { top: 150px; width: 86%; height: 64px; }
+.stage.is-loading .stage-meta { visibility: hidden; }
+.sk-chart { display: flex; align-items: flex-end; justify-content: space-around; gap: 18px; height: 230px; padding: 0 20px; border-bottom: 1px solid rgb(255 255 255 / .12); }
+.sk-chart i { flex: 1; max-width: 64px; border-radius: 8px 8px 0 0; background: linear-gradient(180deg, rgb(255 255 255 / .16), rgb(255 255 255 / .05)); background-size: 100% 200%; animation: grow 1.4s ease-in-out infinite alternate; }
+.sk-chart i:nth-child(1) { height: 45%; } .sk-chart i:nth-child(2) { height: 70%; animation-delay: .15s; } .sk-chart i:nth-child(3) { height: 35%; animation-delay: .3s; } .sk-chart i:nth-child(4) { height: 85%; animation-delay: .45s; } .sk-chart i:nth-child(5) { height: 55%; animation-delay: .6s; }
+@keyframes grow { from { transform: scaleY(.55); opacity: .5; } to { transform: scaleY(1); opacity: 1; } }
+.sk-chart i { transform-origin: bottom; }
+.sk-caption { margin: 14px 0 0; color: rgb(255 255 255 / .5); font-size: 12.5px; text-align: center; }
+.sk-caption::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 8px; vertical-align: -2px; border: 2px solid rgb(134 234 99 / .3); border-top-color: var(--green); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.stage.is-busy { opacity: .55; transition: opacity .2s; pointer-events: none; }
+
+.tab-skeleton { display: grid; gap: 18px; padding: 8px 0 30px; }
+.sk-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.sk-card { height: 120px; border-radius: var(--radius); }
+.sk-block { height: 280px; border-radius: var(--radius); }
+.loading-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; padding: 18px 0; }
+.loading-line::before { content: ""; width: 14px; height: 14px; flex: none; border: 2px solid var(--line-dark); border-top-color: var(--navy-600); border-radius: 50%; animation: spin .8s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .sk, .sk-chart i, .stage.is-loading .stage-copy::before, .stage.is-loading .stage-copy::after, .loadbar.on i { animation: none; }
+}

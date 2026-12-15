@@ -12,6 +12,7 @@
   <script src="/static/prefs.js"></script>
 </head>
 <body class="viz-root">
+  <div class="loadbar" id="loadbar" aria-hidden="true"><i></i></div>
   <a class="skip-link" href="#workspace">Saltar al contenido</a>
   <header class="top">
     <div class="masthead">
@@ -68,9 +69,9 @@
             </div>
             <div class="pano-rule"><p>Solo es pérdida quien tenía algo que pagar, Clara podía verlo y dejó de pagarlo con BillPay.</p><button class="pano-link" id="story-review" type="button">Ver las compañías perdidas <span aria-hidden="true">→</span></button></div>
           </div>
-          <div class="slicer" role="radiogroup" aria-label="Segmento" id="seg-slicer"></div>
-          <div class="kpis" id="pano-kpis" aria-live="polite"></div>
-          <div class="stage" id="hl-stage" aria-roledescription="carrusel" aria-label="Hallazgos">
+          <div class="slicer" role="radiogroup" aria-label="Segmento" id="seg-slicer"><span class="sk sk-chip"></span><span class="sk sk-chip"></span><span class="sk sk-chip"></span><span class="sk sk-chip"></span></div>
+          <div class="kpis is-loading" id="pano-kpis" aria-live="polite" aria-busy="true"><div class="kpi kpi-sk"><span class="sk sk-line sk-w40"></span><span class="sk sk-num"></span><span class="sk sk-line sk-w60"></span></div><div class="kpi kpi-sk"><span class="sk sk-line sk-w40"></span><span class="sk sk-num"></span><span class="sk sk-line sk-w60"></span></div><div class="kpi kpi-sk"><span class="sk sk-line sk-w40"></span><span class="sk sk-num"></span><span class="sk sk-line sk-w60"></span></div><div class="kpi kpi-sk"><span class="sk sk-line sk-w40"></span><span class="sk sk-num"></span><span class="sk sk-line sk-w60"></span></div><div class="kpi kpi-sk"><span class="sk sk-line sk-w40"></span><span class="sk sk-num"></span><span class="sk sk-line sk-w60"></span></div></div>
+          <div class="stage is-loading" id="hl-stage" aria-roledescription="carrusel" aria-label="Hallazgos" aria-busy="true">
             <div class="stage-copy">
               <div class="stage-meta"><span class="stage-index" id="hl-index">01 / 09</span><span class="stage-kicker" id="hl-kicker">—</span><span class="stage-scope" id="hl-scope"></span></div>
               <div class="stage-value" id="hl-value">—</div>
@@ -79,7 +80,7 @@
               <p class="stage-body" id="hl-body"></p>
               <button class="stage-cta" id="hl-cta" type="button">Ver la evidencia <span aria-hidden="true">→</span></button>
             </div>
-            <div class="stage-chart"><div id="hl-chart" class="hl-chart"></div></div>
+            <div class="stage-chart"><div id="hl-chart" class="hl-chart"><div class="sk-chart" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div><p class="sk-caption">Calculando los hallazgos con la data del caso…</p></div></div>
           </div>
           <div class="stage-controls">
             <button class="round-btn" id="hl-prev" type="button" aria-label="Hallazgo anterior"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg></button>

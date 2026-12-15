@@ -86,6 +86,70 @@ def _client_key(handler):
     return forwarded[-1] if forwarded else handler.client_address[0]
 
 
+_GZ = {}
+
+
+def _gzip(body):
+    """gzip with a small cache keyed by content (static files repeat; JSON mostly does too)."""
+    import gzip
+    import hashlib
+    key = hashlib.sha1(body).digest()
+    hit = _GZ.get(key)
+    if hit is None:
+        hit = gzip.compress(body, 6)
+        if len(_GZ) > 256:
+            _GZ.clear()
+        _GZ[key] = hit
+    return hit
+
+
+PUBLIC_BIND = False      # set by serve(): True when listening beyond loopback (prod)
+MIN_PASSWORD = 12
+LOCKED_REASONS = {
+    "locked_missing": "locked: this server is public and APP_USER / APP_PASS are not set",
+    "locked_weak": "locked: APP_PASS must have at least %d characters" % MIN_PASSWORD,
+}
+
+
+def auth_mode():
+    """on: basic-auth required. off: local only, no auth. locked_*: public without good
+    credentials, so every route but /healthz answers 503 (fail closed)."""
+    user, password = os.environ.get("APP_USER"), os.environ.get("APP_PASS")
+    if user and password:
+        return "on" if len(password) >= MIN_PASSWORD else "locked_weak"
+    if PUBLIC_BIND and os.environ.get("ALLOW_PUBLIC_NO_AUTH") != "1":
+        return "locked_missing"
+    return "off"
+
+
+class FailedLogins:
+    """At most `limit` failed sign-ins per client in `window` seconds; then 429."""
+
+    def __init__(self, limit=10, window=900):
+        self.limit, self.window = limit, window
+        self.lock = threading.Lock()
+        self.hits = {}
+
+    def _recent(self, key, now):
+        return [t for t in self.hits.get(key, []) if now - t < self.window]
+
+    def allowed(self, key):
+        with self.lock:
+            return len(self._recent(key, time.time())) < self.limit
+
+    def fail(self, key):
+        now = time.time()
+        with self.lock:
+            hits = self._recent(key, now)
+            hits.append(now)
+            self.hits[key] = hits
+            if len(self.hits) > 5000:   # bound memory under a spray of addresses
+                self.hits = {k: v for k, v in self.hits.items() if self._recent(k, now)}
+
+
+FAILED_LOGINS = FailedLogins()
+
+
 COPILOT_LIMIT = None
 
 
@@ -240,12 +304,24 @@ class Handler(BaseHTTPRequestHandler):
     def _send(self, status, body, ctype="application/json; charset=utf-8", extra=None):
         if isinstance(body, str):
             body = body.encode("utf-8")
+        extra = dict(extra or {})
+        # Compress text over ~1 KB when the client accepts it (ECharts alone drops from ~1 MB to ~330 KB).
+        if (len(body) > 1024 and "gzip" in self.headers.get("Accept-Encoding", "")
+                and (ctype.startswith(("text/", "application/json", "application/javascript", "image/svg"))
+                     or "javascript" in ctype)):
+            body = _gzip(body)
+            extra["Content-Encoding"] = "gzip"
+            extra["Vary"] = "Accept-Encoding"
+        if self.headers.get("X-Forwarded-Proto", "") == "https":
+            extra["Strict-Transport-Security"] = "max-age=31536000"
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         for k, v in HEADERS.items():
+            if k == "Cache-Control" and "Cache-Control" in extra:
+                continue
             self.send_header(k, v)
-        for k, v in (extra or {}).items():
+        for k, v in extra.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
@@ -259,20 +335,37 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": message}, status)
 
     def _authorized(self):
-        user, password = os.environ.get("APP_USER"), os.environ.get("APP_PASS")
-        if not user or not password:
+        mode = auth_mode()
+        if mode == "off":
             return True
+        if mode != "on":
+            return False
+        key = _client_key(self)
+        if not FAILED_LOGINS.allowed(key):
+            return False
+        user, password = os.environ.get("APP_USER"), os.environ.get("APP_PASS")
         header = self.headers.get("Authorization", "")
         if not header.startswith("Basic "):
             return False
         try:
             given = base64.b64decode(header[6:]).decode("utf-8")
         except Exception:
+            FAILED_LOGINS.fail(key)
             return False
         expected = "%s:%s" % (user, password)
-        return hmac.compare_digest(given.encode(), expected.encode())
+        if hmac.compare_digest(given.encode(), expected.encode()):
+            return True
+        FAILED_LOGINS.fail(key)
+        return False
 
     def _deny(self):
+        mode = auth_mode()
+        if mode != "on" and mode != "off":
+            # Fail closed: a public server without good credentials serves nothing.
+            return self._send(503, json.dumps({"error": LOCKED_REASONS[mode]}), "application/json; charset=utf-8")
+        if not FAILED_LOGINS.allowed(_client_key(self)):
+            return self._send(429, '{"error": "too many failed sign-ins; try again in 15 minutes"}',
+                              extra={"Retry-After": str(FAILED_LOGINS.window)})
         self._send(401, '{"error": "authentication required"}',
                    extra={"WWW-Authenticate": 'Basic realm="BillPay review", charset="UTF-8"'})
 
@@ -464,8 +557,9 @@ class Handler(BaseHTTPRequestHandler):
         ctype = mimetypes.guess_type(full)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
+        extra = {"Cache-Control": "private, max-age=86400"} if name.startswith("vendor" + os.sep) else None
         with open(full, "rb") as f:
-            return self._send(200, f.read(), ctype)
+            return self._send(200, f.read(), ctype, extra)
 
     def do_POST(self):
         if not self._authorized():
@@ -658,17 +752,48 @@ class Handler(BaseHTTPRequestHandler):
             self._log(500)
 
 
+WARM_PATHS = ("/api/story", "/api/summary", "/api/highlights?segment=all", "/api/retention",
+              "/api/findings", "/api/experiment/retention", "/api/decision",
+              "/api/highlights?segment=offer", "/api/highlights?segment=mid",
+              "/api/highlights?segment=small", "/api/tripwires", "/api/risk", "/api/alerts",
+              "/api/atrisk", "/api/data-quality", "/api/highlights?segment=all&lang=en")
+
+
+def _warm_up(port):
+    """Ask this server for the first views once, right after start, so the first visitor
+    reads cached answers. Same routes, same cache keys; failures are ignored."""
+    import urllib.request
+    headers = {}
+    user, password = os.environ.get("APP_USER"), os.environ.get("APP_PASS")
+    if auth_mode() == "on":
+        headers["Authorization"] = "Basic " + base64.b64encode(("%s:%s" % (user, password)).encode()).decode()
+    elif auth_mode() != "off":
+        return
+    started = time.time()
+    for path in WARM_PATHS:
+        try:
+            req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), headers=headers)
+            urllib.request.urlopen(req, timeout=120).read()
+        except Exception:
+            pass
+    sys.stderr.write("warm-up done in %.1fs\n" % (time.time() - started))
+
+
 def serve(data_folder, host="127.0.0.1", port=8000):
     started = time.time()
     ds = load_folder(data_folder)
     REGISTRY.put("default", State(ds, "packet: %s" % os.path.basename(os.path.abspath(data_folder))))
     for w in ds.warnings:
         sys.stderr.write("warning: %s\n" % w)
-    auth = "on" if os.environ.get("APP_USER") and os.environ.get("APP_PASS") else "OFF (local)"
+    global PUBLIC_BIND
+    PUBLIC_BIND = host not in ("127.0.0.1", "localhost", "::1")
+    mode = auth_mode()
+    auth = {"on": "on", "off": "OFF (local)"}.get(mode, "LOCKED (%s)" % LOCKED_REASONS.get(mode, mode))
     sys.stderr.write("loaded %s in %.1fs; basic-auth %s; serving http://%s:%d\n"
                      % (data_folder, time.time() - started, auth, host, port))
     httpd = ThreadingHTTPServer((host, port), Handler)
     httpd.daemon_threads = True
+    threading.Thread(target=_warm_up, args=(port,), daemon=True).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
