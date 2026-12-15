@@ -84,6 +84,11 @@ class TempMixin:
         return {r["company_id"]: dict(r) for r in fx.read_csv(out)}, proc
 
 
+
+from tests.needs_data import requires_data  # noqa: E402
+
+
+@requires_data
 class TestUnseenFolderVariants(TempMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -185,6 +190,7 @@ class TestBrokenFolders(TempMixin, unittest.TestCase):
                             **fx.lapsed_base("X1"))
         self.assertCleanError(d, "obligations.csv", "due_at")
 
+    @requires_data
     def test_missing_column_in_real_data_copy(self):
         d = self.tmpdir()
         rewrite_folder(fx.DATA, d)

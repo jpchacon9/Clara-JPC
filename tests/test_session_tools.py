@@ -6,6 +6,9 @@ import unittest
 from billpay import incident, simulator, synth, tripwires, whatif
 from billpay.config import DEFAULT
 from billpay.io import load_folder
+from tests.needs_data import module_requires_data
+
+module_requires_data()
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(HERE, "data")

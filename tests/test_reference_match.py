@@ -48,6 +48,11 @@ class MatchMixin:
                          % diffs[:20])
 
 
+
+from tests.needs_data import requires_data  # noqa: E402
+
+
+@requires_data
 class TestReferenceMatchRealData(MatchMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):

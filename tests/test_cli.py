@@ -4,6 +4,9 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from tests.needs_data import module_requires_data
+
+module_requires_data()
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

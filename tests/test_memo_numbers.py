@@ -9,8 +9,11 @@ import unittest
 
 from billpay.analysis import _build
 from billpay.io import load_folder
+from tests.needs_data import module_requires_data
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# The memo is sent with the submission, not kept in the repository.
+module_requires_data(os.path.join(ROOT, "docs", "memo.md"))
 
 pct1 = lambda v: "%.1f%%" % (v * 100)
 pct0 = lambda v: "%d%%" % round(v * 100)

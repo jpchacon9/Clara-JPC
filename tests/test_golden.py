@@ -22,6 +22,10 @@ GOLDEN_EMPTY_BILLPAY = 67
 GOLDEN_EMPTY_NOT_AUTO = 310
 
 
+from tests.needs_data import requires_data  # noqa: E402
+
+
+@requires_data
 class TestGolden(unittest.TestCase):
     """Runs the real CLI once, exactly as a reviewer would."""
 

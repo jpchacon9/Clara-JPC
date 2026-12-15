@@ -32,6 +32,11 @@ def settled_between(start, end):
             and start <= datetime.strptime(p["created_at"], "%Y-%m-%d %H:%M:%S") <= end}
 
 
+
+from tests.needs_data import requires_data  # noqa: E402
+
+
+@requires_data
 class TestConfigChangeOnRealData(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

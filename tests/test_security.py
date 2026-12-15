@@ -11,7 +11,16 @@ from unittest import mock
 from billpay.io import load_folder
 from billpay.web import server
 
-DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
+from tests.needs_data import DATA, HAVE_DATA
+
+
+def _packet():
+    """The case packet if present; otherwise a tiny synthetic one (security does not need real numbers)."""
+    if HAVE_DATA:
+        return DATA
+    from tests import fixtures as fx
+    rows = [fx.lapsed_base("S%d" % i) for i in range(3)]
+    return fx.write_packet(**fx.merge(*rows))
 GOOD = "a-long-test-passphrase"
 
 
@@ -22,7 +31,7 @@ def basic(user, pw):
 class SecurityTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        server.REGISTRY.put("default", server.State(load_folder(DATA), "packet: data"))
+        server.REGISTRY.put("default", server.State(load_folder(_packet()), "packet: data"))
         cls.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         cls.httpd.daemon_threads = True
         cls.port = cls.httpd.server_address[1]

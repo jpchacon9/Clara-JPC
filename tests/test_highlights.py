@@ -5,6 +5,9 @@ from pathlib import Path
 from billpay.analysis import _build
 from billpay.highlights import SEGMENTS, build
 from billpay.io import load_folder
+from tests.needs_data import module_requires_data
+
+module_requires_data()
 
 DATA = Path(__file__).resolve().parent.parent / "data"
 

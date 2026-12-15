@@ -6,6 +6,9 @@ from datetime import date, timedelta
 from billpay import alerts, risk, simulator
 from billpay.analysis import _ctx, decision_snapshot
 from billpay.io import load_folder
+from tests.needs_data import module_requires_data
+
+module_requires_data()
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DS = load_folder(os.path.join(HERE, "data"))

@@ -6,6 +6,8 @@ from unittest import mock
 from billpay.openai_copilot import CopilotError, explain, status
 
 
+from tests.needs_data import requires_data
+
 class FakeResponse:
     def __enter__(self):
         return self
@@ -63,6 +65,7 @@ class OpenAICopilotTests(unittest.TestCase):
         self.assertIn('"amount_mxn":1500', payload_text)
         self.assertIn('"period_start":"2025-02-13"', payload_text)
 
+    @requires_data
     def test_real_company_payload_has_no_empty_fields(self):
         from billpay.company import company_data
         from billpay.io import load_folder

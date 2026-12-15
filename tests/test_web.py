@@ -8,6 +8,9 @@ import unittest
 from unittest import mock
 
 from billpay.io import load_folder
+from tests.needs_data import module_requires_data
+
+module_requires_data()
 from billpay.web import server
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

@@ -4,11 +4,3 @@ __pycache__/
 .DS_Store
 company_review.csv
 .venv/
-
-# Case packet and private deliverables: kept on the reviewer's and author's machines, never in git.
-data/
-docs/memo.md
-docs/memo.pdf
-docs/interviews.md
-docs/analysis.md
-*.key

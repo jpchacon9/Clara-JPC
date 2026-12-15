@@ -115,6 +115,11 @@ class InvariantsMixin:
             self.assertEqual(r["retention_state"] == "ACTIVE", expected, cid)
 
 
+
+from tests.needs_data import requires_data  # noqa: E402
+
+
+@requires_data
 class TestInvariantsRealData(InvariantsMixin, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
