@@ -1476,7 +1476,7 @@ def _section_investment(ctx: Ctx, o: Out):
                                             "F (retention view + experiment instrumentation)": 8},
                               "designer_weeks": {"A": 2, "F": 1},
                               "cs_hours": {"A (move bulk users to the UUID template)": 30,
-                                           "F (day-30 onboarding of single-led mid, treatment arm)": 10},
+                                           "F (day-30 onboarding of new mid companies, treatment arm)": 10},
                               "external_mxn": {"A": 90000, "F": 40000}},
         "Q4 2026 (Oct-Dec)": {"eng_weeks": {"A stage 2 (multi-invoice and partial payments), gated "
                                             "on stage-1 metrics and F's first readout": 12},

@@ -17,6 +17,8 @@ import hmac
 import io as _io
 import json
 import mimetypes
+mimetypes.add_type("font/woff2", ".woff2")
+mimetypes.add_type("image/svg+xml", ".svg")
 import os
 import sys
 import tempfile
@@ -60,6 +62,7 @@ def _jsonable(value):
     raise TypeError(type(value).__name__)
 
 
+API_VERSION = 3   # bumped when routes change; the page warns if the server is older
 LANG = threading.local()   # per-request language ("es" default, "en" on ?lang=en)
 
 
@@ -364,6 +367,14 @@ class Handler(BaseHTTPRequestHandler):
                 if not levers:
                     return self._json(state.cached("simulate_default", lambda: simulate(state.ds)))
                 return self._json(simulate(state.ds, levers))
+            if path == "/api/highlights":
+                from ..highlights import SEGMENTS, build as highlights
+                seg = (q.get("segment") or ["all"])[0]
+                seg = seg if seg in SEGMENTS else "all"
+                return self._json(state.cached("highlights:%s:%s" % (seg, LANG.value),
+                                               lambda: highlights(state.ds, seg, LANG.value)))
+            if path == "/api/version":
+                return self._json({"api": API_VERSION})
             if path == "/api/tripwires":
                 from ..tripwires import build as tw_build
                 return self._json(state.cached("tripwires", lambda: tw_build(state.ds)))

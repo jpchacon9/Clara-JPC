@@ -33,6 +33,7 @@ const INTERVIEWS = {
 };
 const STATE_NAMES = { ACTIVE: "Activa", LAPSED: "Perdida real", NOT_DUE: "Sin vencimientos", INSUFFICIENT_DATA: "Cobertura insuficiente", IMMATURE: "Reciente" };
 
+const PAGE_API = 3;   // must match API_VERSION in server.py
 let DS = "default";
 let LANG = document.documentElement.getAttribute("lang") === "en" ? "en" : "es";
 let CURRENT_CID = null;
@@ -108,11 +109,8 @@ function stateCell(s) {
 async function renderOverview() {
   const [story, summary] = await Promise.all([api("/api/story"), api("/api/summary")]);
   $("#portfolio-title").textContent = `Las ${fmtInt(summary.companies)} compañías`;
-  $("#hero-rate").textContent = fmtPct(story.lapsed_rate, 1);
-  $("#hero-title").textContent = `${fmtInt(story.truly_lapsed)} de ${fmtInt(story.matured)} compañías maduras dejaron de pagar por BillPay.`;
-  $("#hero-lead").textContent = `El tablero marcaba ${fmtInt(story.inactive_30d)} como inactivas. La regla del caso recupera a quienes siguen activas, no tenían vencimientos o perdieron cobertura.`;
-  $("#hero-facts").innerHTML = `<div><strong>${fmtInt(story.matured)}</strong><span>maduras</span></div><div><strong>${fmtInt(story.inactive_30d)}</strong><span>sin pago en 30 días</span></div><div><strong>${fmtInt(story.truly_lapsed)}</strong><span>pérdida real</span></div>`;
   $("#story-panel-title").innerHTML = `${fmtInt(story.inactive_30d)} parecen perdidas.<br>Solo ${fmtInt(story.truly_lapsed)} lo están.`;
+  await renderHighlights(HL.segment);
   renderInactivity(story);
   stateBar(story.states, story.states.ACTIVE + story.states.LAPSED + story.states.NOT_DUE + story.states.INSUFFICIENT_DATA + story.states.IMMATURE);
   const [curve, findings] = await Promise.all([api("/api/retention"), api("/api/findings")]);
@@ -120,6 +118,121 @@ async function renderOverview() {
   renderFindings(findings);
   await renderDecision();
   if (summary.warnings && summary.warnings.length) notice("Advertencias de datos: " + summary.warnings.join(" · "));
+}
+
+/* ---------- Panorama highlights: segment slicer, KPIs, slides ---------- */
+const HL = { segment: "all", data: null, i: 0, timer: null, playing: true, wired: false };
+const HL_DELAY = 9000;
+const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function countUp(el, to, fmt) {
+  const from = Number(el.dataset.v || 0);
+  el.dataset.v = to;
+  if (reduceMotion() || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), dur = 650;
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(from + (to - from) * e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+async function renderHighlights(segment) {
+  const d = await api("/api/highlights?segment=" + encodeURIComponent(segment));
+  HL.data = d; HL.segment = d.segment;
+  $("#seg-slicer").innerHTML = `<span class="slicer-label">VER</span>` + d.segments.map((s) =>
+    `<button type="button" role="radio" data-seg="${esc(s.id)}" aria-checked="${s.id === d.segment}">${esc(s.label)} <small>${fmtInt(s.n)}</small></button>`).join("");
+  $("#seg-slicer").querySelectorAll("button[data-seg]").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.seg !== HL.segment) renderHighlights(b.dataset.seg).catch((e) => notice(e.message, true));
+  }));
+  const k = d.kpis;
+  const cells = [
+    ["lapse", "Pérdida real", fmtPct(k.lapse_rate, 1), `${fmtInt(k.lapsed)} de ${fmtInt(k.matured)} maduras`, true, k.lapse_rate, (v) => fmtPct(v, 1)],
+    ["alarms", "Falsas alarmas del tablero", fmtInt(k.false_alarms), `de ${fmtInt(k.inactive_30d)} “inactivas” a 30 días`, false, k.false_alarms, fmtInt],
+    ["unlinked", "Pagos que no se ligan solos", fmtPct(k.q2_not_auto_share, 1), `${fmtInt(k.q2_payments)} pagos · abr–jun`, false, k.q2_not_auto_share, (v) => fmtPct(v, 1)],
+    ["hours", "Horas ligando a mano", fmtInt(k.manual_hours_month), "al mes · promedio abr–jun", false, k.manual_hours_month, fmtInt],
+    ["contrib", "Contribución 3 meses", fmtMXN(k.contribution_3m), `${fmtInt(k.companies)} compañías`, false, k.contribution_3m, (v) => "MXN " + (v / 1e6).toFixed(2) + "M"],
+  ];
+  const host = $("#pano-kpis");
+  if (!host.children.length) {
+    host.innerHTML = cells.map(([id, label, , , acc]) => `<div class="kpi${acc ? " accent" : ""}" data-k="${id}"><span>${esc(label)}</span><strong>—</strong><small></small></div>`).join("");
+  }
+  cells.forEach(([id, , , sub, , val, fmt]) => {
+    const box = host.querySelector(`[data-k="${id}"]`);
+    box.querySelector("small").textContent = sub;
+    if (val == null) { box.querySelector("strong").textContent = "—"; return; }
+    countUp(box.querySelector("strong"), val, fmt);
+  });
+  $("#hl-range").max = d.slides.length;
+  $("#hl-ticks").innerHTML = d.slides.map((sl, i) => `<button type="button" data-i="${i}" title="${esc(sl.kicker)}">${esc(sl.kicker)}</button>`).join("");
+  $("#hl-ticks").querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { showSlide(Number(b.dataset.i)); restartTimer(); }));
+  wireHighlights();
+  showSlide(Math.min(HL.i, d.slides.length - 1), true);
+  restartTimer();
+}
+
+function slideChart(sl) {
+  const el = $("#hl-chart"), c = sl.chart;
+  const fmt = c.unit === "pct" ? (v) => fmtPct(v, 0) : c.unit === "mxn" ? (v) => (v < 0 ? "−" : "") + "MXN " + (Math.abs(v) / 1e6).toFixed(2) + "M" : c.unit === "hours" ? (v) => fmtInt(v) + " h" : fmtInt;
+  if (c.type === "hbars") return Charts.hbars(el, c.bars, { fmt, left: 190 });
+  if (c.type === "bars") return Charts.bars(el, c.bars, { fmt, accentMode: true, valueLabels: true, barMaxWidth: 64, top: 30, bottom: c.xname ? 46 : 30, xName: c.xname, yAxisFmt: c.unit === "pct" ? (v) => Math.round(v * 100) + "%" : undefined });
+  if (c.type === "spark") return Charts.spark(el, c.points, { fmt, color: "var(--accent)", width: 3, area: 0.12, valueLabels: true, labelSize: 12, grid: { left: 10, right: 10, top: 34, bottom: 26 }, monthFmt: (m) => MONTHS_SHORT[Number(m.slice(5)) - 1] });
+  if (c.type === "trajectory") return Charts.trajectory(el, c.options, { x: "Mes desde julio 2026", month: "Mes", payback: "se paga · mes {m}" });
+  el.innerHTML = "";
+}
+const MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+function showSlide(i, instant) {
+  const d = HL.data; if (!d) return;
+  const n = d.slides.length;
+  HL.i = ((i % n) + n) % n;
+  const sl = d.slides[HL.i];
+  const stage = $("#hl-stage");
+  stage.classList.remove("swap"); void stage.offsetWidth; if (!instant) stage.classList.add("swap");
+  $("#hl-index").textContent = `${String(HL.i + 1).padStart(2, "0")} / ${String(n).padStart(2, "0")}`;
+  $("#hl-kicker").textContent = sl.kicker;
+  const scope = $("#hl-scope");
+  scope.className = "stage-scope" + (sl.live ? " live" : "");
+  scope.textContent = sl.live ? `En vivo · ${d.segment_label}` : (sl.scope || "");
+  $("#hl-value").textContent = sl.value;
+  $("#hl-note").textContent = sl.value_note || "";
+  $("#hl-title").textContent = sl.title;
+  $("#hl-body").textContent = sl.body || "";
+  $("#hl-cta").onclick = () => {
+    HL.playing = false; restartTimer();
+    selectTab(sl.tab); runTab(sl.tab);
+    if (sl.anchor) setTimeout(() => { const a = document.getElementById(sl.anchor); if (a) a.scrollIntoView({ behavior: "smooth", block: "center" }); }, 350);
+  };
+  const r = $("#hl-range"); r.value = HL.i + 1;
+  r.style.setProperty("--p", (n > 1 ? HL.i / (n - 1) * 100 : 0) + "%");
+  $("#hl-ticks").querySelectorAll("button").forEach((b) => b.setAttribute("aria-current", Number(b.dataset.i) === HL.i));
+  slideChart(sl);
+}
+
+function restartTimer() {
+  clearInterval(HL.timer);
+  const b = $("#hl-play");
+  b.setAttribute("aria-pressed", HL.playing);
+  b.setAttribute("aria-label", HL.playing ? "Pausar" : "Reproducir");
+  if (HL.playing && !reduceMotion()) HL.timer = setInterval(() => { if (currentTab() === "overview" && !document.hidden) showSlide(HL.i + 1); }, HL_DELAY);
+}
+
+function wireHighlights() {
+  if (HL.wired) return;
+  HL.wired = true;
+  $("#hl-prev").addEventListener("click", () => { showSlide(HL.i - 1); restartTimer(); });
+  $("#hl-next").addEventListener("click", () => { showSlide(HL.i + 1); restartTimer(); });
+  $("#hl-play").addEventListener("click", () => { HL.playing = !HL.playing; restartTimer(); });
+  $("#hl-range").addEventListener("input", (e) => { showSlide(Number(e.target.value) - 1); HL.playing = false; restartTimer(); });
+  const stage = $("#hl-stage");
+  stage.addEventListener("mouseenter", () => clearInterval(HL.timer));
+  stage.addEventListener("mouseleave", () => restartTimer());
+  stage.tabIndex = 0;
+  stage.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowRight") { showSlide(HL.i + 1); restartTimer(); }
+    if (e.key === "ArrowLeft") { showSlide(HL.i - 1); restartTimer(); }
+  });
 }
 
 async function renderDecision() {
@@ -565,6 +678,13 @@ function runTab(name) {
     const box = document.createElement("div");
     box.className = "load-error";
     box.innerHTML = `<strong>No se pudo cargar esta vista.</strong><span>${esc(e.message || String(e))}</span><button type="button" class="btn btn-quiet">Reintentar</button>`;
+    // A 404 on a route this page knows means the server process predates the page: say so.
+    fetch("/api/version").then((r) => r.ok ? r.json() : null).catch(() => null).then((v) => {
+      if (!v || v.api < PAGE_API) {
+        const span = box.querySelector("span");
+        if (span) span.textContent = "Este servidor corre una versión anterior de la app. Detenlo y vuelve a iniciarlo con python3 -m billpay serve.";
+      }
+    });
     if (tab) {
       tab.querySelectorAll(".loading-line, .load-error").forEach((x) => x.remove());
       const host = tab.querySelector("[id$='-view']") || tab;

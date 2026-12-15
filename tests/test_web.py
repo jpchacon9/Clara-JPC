@@ -146,10 +146,23 @@ class WebServerTests(unittest.TestCase):
         s, _ = self.request("GET", "/api/risk/CMP-99999")
         self.assertEqual(s, 404)
 
+    def test_fonts_are_served_as_woff2(self):
+        import http.client
+        for name in ("geist.woff2", "source-serif-4.woff2"):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request("GET", "/static/vendor/fonts/" + name, headers=getattr(self, "auth_headers", {}) or {})
+            res = conn.getresponse()
+            body = res.read()
+            self.assertEqual(res.status, 200, name)
+            self.assertEqual(res.getheader("Content-Type"), "font/woff2")
+            self.assertEqual(body[:4], b"wOF2")
+            conn.close()
+
     def test_session_tool_endpoints(self):
         for path in ("/api/tripwires", "/api/incident/examples", "/api/incident?q=PROV_A%202026-06-26",
                      "/api/whatif/cuts", "/api/whatif?active_from=2026-06-01", "/static/vendor/echarts.min.js",
-                     "/static/charts.js"):
+                     "/static/charts.js", "/api/highlights?segment=mid", "/api/highlights?segment=bogus",
+                     "/api/version", "/static/brand.css", "/static/clara-logo.svg", "/static/favicon.svg"):
             s, _ = self.request("GET", path)
             self.assertEqual(s, 200, path)
         s, raw = self.request("GET", "/api/whatif?active_from=nonsense")

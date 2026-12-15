@@ -8,7 +8,8 @@
  */
 (function () {
   const LIVE = new Map();   // element -> {chart, build}
-  const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  let SCOPE = document.documentElement;   // tokens are read from the chart's own element: a navy stage overrides them
+  const css = (name) => getComputedStyle(SCOPE).getPropertyValue(name).trim();
   const resolve = (c) => {
     if (typeof c !== "string") return c;
     const m = c.match(/^var\((--[\w-]+)\)$/);
@@ -21,8 +22,10 @@
     ? `<svg class="tt-key" width="14" height="8" aria-hidden="true"><line x1="1" y1="4" x2="13" y2="4" stroke="${escHtml(color)}" stroke-width="2.5" stroke-linecap="round"></line></svg>`
     : `<svg class="tt-key" width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="2" fill="${escHtml(color)}"></rect></svg>`;
 
-  function tokens() {
+  function tokens(el) {
+    SCOPE = el && document.body.contains(el) ? el : document.documentElement;
     return {
+      accent: css("--accent"), barMuted: css("--bar-muted"),
       ink: css("--ink"), soft: css("--ink-soft"), muted: css("--muted"), grid: css("--grid"),
       line: css("--line"), lineDark: css("--line-dark"), surface: css("--white"), paper: css("--paper"),
       series: [1, 2, 3, 4, 5].map((i) => css(`--series-${i}`)), rust: css("--rust"), font: css("--font") || "sans-serif",
@@ -61,14 +64,16 @@
     el.classList.add("echart");
     const chart = echarts.init(el, null, { renderer: "canvas" });
     LIVE.set(el, { chart, build });
-    chart.setOption(build(tokens()), true);
+    chart.setOption(build(tokens(el)), true);
+    SCOPE = document.documentElement;
     return chart;
   }
 
   function redrawAll() {
     for (const [el, rec] of LIVE) {
       if (!document.body.contains(el)) { rec.chart.dispose(); LIVE.delete(el); continue; }
-      rec.chart.setOption(rec.build(tokens()), true);
+      rec.chart.setOption(rec.build(tokens(el)), true);
+      SCOPE = document.documentElement;
       rec.chart.resize();
     }
   }
@@ -110,13 +115,14 @@
     return mount(el, (t) => {
       const o = base(t);
       const ax = axisStyle(t);
-      o.grid = { left: opts.left || 44, right: 16, top: opts.top || 14, bottom: 28 };
-      o.xAxis = { type: "category", data: bars.map((b) => T(b.label)), ...ax, splitLine: { show: false } };
+      o.grid = { left: opts.left || 44, right: 16, top: opts.top || 14, bottom: opts.bottom || 28 };
+      o.xAxis = { type: "category", data: bars.map((b) => T(b.label)), name: T(opts.xName || ""), nameLocation: "middle", nameGap: 30, ...ax, axisLabel: { ...ax.axisLabel, interval: 0, hideOverlap: false }, splitLine: { show: false } };
       o.yAxis = { type: "value", max: opts.yMax, minInterval: opts.minInterval || 0, ...ax, axisLabel: { ...ax.axisLabel, formatter: opts.yAxisFmt || ((v) => fmt(v)) } };
       o.tooltip = { ...o.tooltip, trigger: "item", formatter: (p) => `<div class="tt"><strong>${escHtml(p.name)}</strong><div class="tt-row">${swatch(p.color)}<span>${escHtml(opts.seriesName || "")}</span><b>${escHtml(bars[p.dataIndex].title || fmt(p.value))}</b></div></div>` };
       o.series = [{
-        type: "bar", name: T(opts.seriesName || ""), barMaxWidth: 26, barMinHeight: 1,
-        data: bars.map((b) => ({ value: b.value, itemStyle: { color: resolve(b.color) || resolve(opts.color) || t.series[0], borderRadius: b.value < 0 ? [0, 0, 4, 4] : [4, 4, 0, 0] } })),
+        type: "bar", name: T(opts.seriesName || ""), barMaxWidth: opts.barMaxWidth || 26, barMinHeight: 1,
+        data: bars.map((b) => ({ value: b.value, itemStyle: { color: resolve(b.color) || (opts.accentMode ? (b.accent ? t.accent : t.barMuted) : null) || resolve(opts.color) || t.series[0], borderRadius: b.value < 0 ? [0, 0, 4, 4] : [4, 4, 0, 0] } })),
+        label: opts.valueLabels ? { show: true, position: "top", color: t.ink, fontSize: 13, fontWeight: 600, formatter: (p) => fmt(p.value) } : undefined,
         markLine: opts.threshold != null ? { silent: true, symbol: "none", lineStyle: { color: t.rust, type: [4, 4], width: 1 }, label: { formatter: T(opts.thresholdLabel || ""), color: t.rust, fontSize: 11, position: "insideEndTop" }, data: [{ yAxis: opts.threshold }] } : undefined,
       }];
       return o;
@@ -168,16 +174,17 @@
     const fmt = opts.fmt || ((v) => v);
     return mount(el, (t) => {
       const o = base(t);
-      o.grid = { left: 4, right: 4, top: 8, bottom: 18 };
-      o.xAxis = { type: "category", data: points.map((p) => p.month), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: t.muted, fontSize: 10, formatter: (v) => v.slice(5), interval: 0 } };
+      o.grid = opts.grid || { left: 4, right: 4, top: 8, bottom: 18 };
+      o.xAxis = { type: "category", data: points.map((p) => p.month), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: t.muted, fontSize: opts.labelSize || 10, formatter: opts.monthFmt || ((v) => v.slice(5)), interval: 0 } };
       const vals = points.map((p) => p.value).filter((v) => v != null);
       const hi = Math.max(...vals, opts.threshold || 0) * 1.15 || 1;
       o.yAxis = { type: "value", show: false, min: 0, max: hi };
       o.tooltip = { ...o.tooltip, trigger: "axis", axisPointer: { type: "none" }, formatter: (ps) => { const p = ps[0]; const pt = points[p.dataIndex]; return `<div class="tt"><strong>${escHtml(p.name)}</strong><div class="tt-row"><b>${p.value == null ? "—" : escHtml(fmt(p.value))}</b>${pt.n != null ? `<span>n = ${pt.n}</span>` : ""}</div></div>`; } };
       o.series = [{
         type: "line", data: points.map((p) => p.value), connectNulls: false, symbol: "circle", symbolSize: 6, showSymbol: true,
-        lineStyle: { width: 2, color: resolve(opts.color) || t.series[2] }, itemStyle: { color: resolve(opts.color) || t.series[2] },
-        areaStyle: { color: resolve(opts.color) || t.series[2], opacity: 0.08 },
+        lineStyle: { width: opts.width || 2, color: resolve(opts.color) || t.series[2] }, itemStyle: { color: resolve(opts.color) || t.series[2] },
+        areaStyle: { color: resolve(opts.color) || t.series[2], opacity: opts.area != null ? opts.area : 0.08 },
+        label: opts.valueLabels ? { show: true, position: "top", color: t.ink, fontSize: 12, fontWeight: 600, formatter: (p) => fmt(p.value) } : undefined,
         markLine: opts.threshold != null ? { silent: true, symbol: "none", lineStyle: { color: t.rust, type: [4, 4], width: 1 }, label: { show: false }, data: [{ yAxis: opts.threshold }] } : undefined,
       }];
       return o;
@@ -197,5 +204,25 @@
     });
   }
 
-  window.Charts = { lines, bars, calibration, trajectory, spark, split, redrawAll, resolve };
+  /* Horizontal bars with the value at the end of each bar; one accent, the rest muted. */
+  function hbars(el, bars, opts = {}) {
+    const fmt = opts.fmt || ((v) => Number(v).toLocaleString("es-MX"));
+    return mount(el, (t) => {
+      const o = base(t);
+      const ax = axisStyle(t);
+      o.grid = { left: opts.left || 150, right: 64, top: 6, bottom: 6 };
+      o.xAxis = { type: "value", show: false, max: opts.max };
+      o.yAxis = { type: "category", inverse: true, data: bars.map((b) => T(b.label)), axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: t.soft, fontSize: 12.5, margin: 14 } };
+      o.tooltip = { ...o.tooltip, trigger: "item", formatter: (p) => `<div class="tt"><strong>${escHtml(p.name)}</strong><div class="tt-row">${swatch(p.color)}<b>${escHtml(bars[p.dataIndex].title || fmt(p.value))}</b></div></div>` };
+      o.series = [{
+        type: "bar", barWidth: opts.barWidth || 18, barMinHeight: 2,
+        showBackground: true, backgroundStyle: { color: t.grid, borderRadius: 4 },
+        data: bars.map((b) => ({ value: b.value, itemStyle: { color: b.accent ? t.accent : t.barMuted, borderRadius: 4 } })),
+        label: { show: true, position: "right", color: t.ink, fontSize: 13, fontWeight: 600, formatter: (p) => fmt(p.value) },
+      }];
+      return o;
+    });
+  }
+
+  window.Charts = { lines, bars, hbars, calibration, trajectory, spark, split, redrawAll, resolve };
 })();

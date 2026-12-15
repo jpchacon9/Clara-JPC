@@ -60,7 +60,7 @@ All commands take `--data <folder>`; the default is `./data`.
 `python3 -m billpay serve` starts the web app. Charts use Apache ECharts, vendored in
 `billpay/web/static/vendor/` (Apache-2.0, integrity checked against the npm registry when added),
 so the app still runs offline and installs nothing. Its twelve views are:
-- **Panorama:** a clickable breakdown of apparent inactivity, cohort curves, portfolio states, and key findings.
+- **Panorama:** the case's nine findings as slides on a navy stage (autoplay, arrows, keyboard and a scrubber), with a segment slicer (whole portfolio, FIN0_120 offer, mid-size, small) that recomputes the KPI strip and the live slides with the same rules as the memo (`billpay/highlights.py`, `/api/highlights?segment=`). Below: the inactivity breakdown, cohort curves, portfolio states and key findings.
 - **Decisión:** a simulator of the memo's investment model. Move its assumptions (A's lapse cut,
   ship month, engineering weeks; C's volume, fee, credit cannibalisation) and see A + F and C on
   the same measure at 12 and 24 months, with payback month. A test pins that the defaults give the
@@ -169,7 +169,7 @@ billpay/synth.py     unseen packet generator + five-column check
 billpay/i18n.py      Spanish for the server's generated text
 billpay/copilot.py   portfolio copilot (Claude), validation, rate limit, deterministic fallback
 billpay/openai_copilot.py  company copilot (OpenAI)
-billpay/web/         stdlib HTTP server + one page (no CDN: ECharts is vendored; en.js holds the English UI)
+billpay/web/         stdlib HTTP server + one page (no CDN: ECharts and the Geist / Source Serif 4 fonts, OFL, are vendored; en.js holds the English UI; brand.css holds the Clara look)
 tests/               unittest suite, including an independent reference implementation
 docs/                memo, assumptions, analysis, interviews, AI log
 ```

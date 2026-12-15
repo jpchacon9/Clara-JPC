@@ -3,19 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f3f0e8">
+  <meta name="theme-color" content="#011131">
   <meta name="description" content="Revisión de retención, conciliación y calidad de datos de BillPay México.">
   <title>Clara · Radar de retención</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/brand.css">
   <script src="/static/prefs.js"></script>
 </head>
 <body class="viz-root">
   <a class="skip-link" href="#workspace">Saltar al contenido</a>
   <header class="top">
     <div class="masthead">
-      <div class="brand-mark" aria-label="Clara">CLARA</div>
-      <div class="brand-copy"><strong>BillPay</strong><span>CASO DE PRODUCTO <b>·</b> MÉXICO</span></div>
+      <img class="brand-logo" src="/static/clara-logo.svg" alt="Clara" width="112" height="22">
+      <span class="brand-divider" aria-hidden="true"></span>
+      <div class="brand-copy"><strong>BillPay México</strong><span>Radar de retención</span></div>
+      <span class="case-chip" title="Caso de estudio para el proceso de Lead PM. No es un producto oficial de Clara.">Caso de estudio</span>
     </div>
       <div class="top-context"><span class="live-mark"></span><span>corte de datos</span><strong>05 JUL 2026</strong></div>
     <div class="dataset">
@@ -56,15 +59,39 @@
     <div id="notice" class="notice" hidden role="status"></div>
 
       <section id="tab-overview" class="tab overview" role="tabpanel" tabindex="0" aria-label="Panorama de cartera">
-      <div class="story-hero">
-        <div class="hero-rate"><span id="hero-rate">—</span><small>PÉRDIDA REAL<br>DE LAS MADURAS</small></div>
-        <div class="hero-copy"><p class="eyebrow">LECTURA DE CARTERA <span>/</span> CORTE 05 JUL 2026</p>
-          <h1 id="hero-title">El tablero confunde inactividad con abandono.</h1>
-          <p id="hero-lead">La pérdida existe, pero es mucho menor que la señal de “sin pago en 30 días”.</p>
-          <div class="hero-facts" id="hero-facts"></div>
+      <section class="pano" aria-labelledby="pano-title">
+        <div class="pano-inner">
+          <div class="pano-head">
+            <div>
+              <p class="pano-eyebrow">PANORAMA <span>·</span> CORTE 05 JUL 2026</p>
+              <h1 id="pano-title">BillPay no pierde clientes por precio.<br><em>Los pierde en el cierre de mes.</em></h1>
+            </div>
+            <div class="pano-rule"><p>Solo es pérdida quien tenía algo que pagar, Clara podía verlo y dejó de pagarlo con BillPay.</p><button class="pano-link" id="story-review" type="button">Ver las compañías perdidas <span aria-hidden="true">→</span></button></div>
+          </div>
+          <div class="slicer" role="radiogroup" aria-label="Segmento" id="seg-slicer"></div>
+          <div class="kpis" id="pano-kpis" aria-live="polite"></div>
+          <div class="stage" id="hl-stage" aria-roledescription="carrusel" aria-label="Hallazgos">
+            <div class="stage-copy">
+              <div class="stage-meta"><span class="stage-index" id="hl-index">01 / 09</span><span class="stage-kicker" id="hl-kicker">—</span><span class="stage-scope" id="hl-scope"></span></div>
+              <div class="stage-value" id="hl-value">—</div>
+              <p class="stage-note" id="hl-note"></p>
+              <h2 class="stage-title" id="hl-title">—</h2>
+              <p class="stage-body" id="hl-body"></p>
+              <button class="stage-cta" id="hl-cta" type="button">Ver la evidencia <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="stage-chart"><div id="hl-chart" class="hl-chart"></div></div>
+          </div>
+          <div class="stage-controls">
+            <button class="round-btn" id="hl-prev" type="button" aria-label="Hallazgo anterior"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5 7 10l5.5 5.5"/></svg></button>
+            <button class="round-btn" id="hl-play" type="button" aria-label="Pausar" aria-pressed="true"><svg class="i-pause" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5v11M13 4.5v11"/></svg><svg class="i-play" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 4.5 15 10l-8 5.5z"/></svg></button>
+            <button class="round-btn" id="hl-next" type="button" aria-label="Siguiente hallazgo"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5 13 10l-5.5 5.5"/></svg></button>
+            <div class="scrub">
+              <input type="range" id="hl-range" min="1" max="9" step="1" value="1" aria-label="Recorrer hallazgos">
+              <div class="scrub-ticks" id="hl-ticks"></div>
+            </div>
+          </div>
         </div>
-        <div class="hero-side"><span>REGLA DE LECTURA</span><p>Solo contamos como pérdida a quien tenía obligaciones, Clara podía verlas y dejó de pagar por BillPay.</p><button class="text-action" id="story-review">Explorar las compañías <span>↗</span></button></div>
-      </div>
+      </section>
       <section class="story-panel"><div class="story-panel-head"><div><p class="eyebrow">DE “INACTIVAS” A PÉRDIDA REAL</p><h2 id="story-panel-title">El tablero marca inactividad.<br>La regla muestra la pérdida real.</h2></div><p class="story-instruction">Selecciona un segmento para abrir esas compañías.</p></div>
         <div id="inactivity-chart" class="inactivity-chart"></div><div id="inactivity-legend" class="inactivity-legend"></div>
       </section>
@@ -83,7 +110,7 @@
         <div class="decision-ledger">
           <div class="bet-lead"><div><p class="eyebrow">DECISIÓN · DOS TRIMESTRES</p><h3>A busca mejorar el ligado.<br>F mide si cambia la retención.</h3></div><div class="capacity-number"><strong id="capacity-eng-used">—</strong><span>de <b id="capacity-eng-limit">—</b> semanas<br>de ingeniería</span></div></div>
           <div class="bet-steps">
-            <article><span class="step-index">Q3</span><div><strong>Probar A etapa 1 + F</strong><p>A1 (<span id="capacity-a1">—</span> sem.): plantilla UUID y reintento. F (<span id="capacity-f">—</span>): probar migración en compañías medianas que pagan uno por uno.</p></div><b id="capacity-q3">— sem.</b></article>
+            <article><span class="step-index">Q3</span><div><strong>Probar A etapa 1 + F</strong><p>A1 (<span id="capacity-a1">—</span> sem.): plantilla UUID y reintento. F (<span id="capacity-f">—</span>): inscribir a todas las medianas nuevas en su día 30; la mitad pasa a la plantilla UUID.</p></div><b id="capacity-q3">— sem.</b></article>
             <article><span class="step-index">SEM. 10</span><div><strong>Leer la señal, no asumir causalidad</strong><p>Comparar retención a 60 días entre tratamiento y control. <span id="decision-sample-note">Piloto pequeño; no es una prueba concluyente.</span></p></div><b id="decision-sample">— / —</b></article>
             <article><span class="step-index">Q4</span><div><strong>Escalar solo si pasa los límites</strong><p>Etapa 2: pagos parciales y varias facturas. Sin señal de retención, detener y reasignar esas <span id="capacity-stage2">—</span> semanas a B.</p></div><b id="capacity-q4">— sem.</b></article>
           </div>
@@ -169,7 +196,6 @@
         <article class="panel" id="synth-panel"><p class="eyebrow">DATA QUE NO HABÍA VISTO</p><h2>Paquete nuevo en un clic</h2><p class="muted small">Toma 60% de las compañías, les cambia todos los ids, revuelve filas y columnas, agrega una columna desconocida y escribe con BOM y fin de línea de Windows. Cada compañía debe salir con las mismas cinco columnas.</p><div class="synth-controls"><label>Semilla <input id="synth-seed" type="number" min="0" max="9999" value="7"></label><button class="btn btn-dark" id="synth-run" type="button">Generar y revisar</button></div><div id="synth-out"></div></article>
       </div>
     </section>
-    <footer class="page-foot"><span>CLARA <b>·</b> REVISIÓN DE CARTERA</span><span>Reglas deterministas <i>·</i> decisiones humanas <i>·</i> trazabilidad visible</span></footer>
   </main>
   <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
   <aside class="drawer" id="copilot" aria-label="Copiloto de cartera" hidden>
@@ -195,6 +221,7 @@
     </form>
     <p class="drawer-foot">Las respuestas usan solo las métricas y fichas de esta app. Las 5 columnas del review nunca las decide la IA.</p>
   </aside>
+  <footer class="site-foot"><img class="logo-light" src="/static/clara-logo-navy.svg" alt="" width="70" height="14"><img class="logo-dark" src="/static/clara-logo.svg" alt="" width="70" height="14"><span>Caso de estudio para el proceso de Lead PM de BillPay México. No es un producto oficial de Clara. Datos del paquete del caso; corre sin conexión.</span></footer>
   <script src="/static/vendor/echarts.min.js"></script>
   <script src="/static/charts.js"></script>
   <script src="/static/en.js"></script>
