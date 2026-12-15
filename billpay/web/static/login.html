@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#011131">
+  <meta name="robots" content="noindex">
+  <title>Clara · Entrar al radar de retención</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/login.css">
+</head>
+<body class="login">
+  <div class="sky" aria-hidden="true"><i class="orb o1"></i><i class="orb o2"></i><i class="orb o3"></i><div class="dots"></div></div>
+  <div class="shell">
+    <section class="story">
+      <img class="logo" src="/static/clara-logo.svg" alt="Clara" width="132" height="26">
+      <p class="eyebrow" data-en="BILLPAY MEXICO · RETENTION RADAR">BILLPAY MÉXICO · RADAR DE RETENCIÓN</p>
+      <h1><span data-en="What the dashboard">Lo que el tablero</span><br><em data-en="doesn't tell you.">no te dice.</em></h1>
+      <p class="lead" data-en="Who really left, why they left, and what to do before the next month-end close: deterministic rules, a validated model and a decision with numbers.">Quién se fue de verdad, por qué se fue y qué hacer antes del próximo cierre de mes: reglas deterministas, un modelo validado y una decisión con números.</p>
+      <ul class="features">
+        <li><b>01</b><span data-en="Nine findings, live by segment">Nueve hallazgos, en vivo por segmento</span></li>
+        <li><b>02</b><span data-en="Early warning before the close">Alerta temprana antes del cierre</span></li>
+        <li><b>03</b><span data-en="Retention vs. collections, same measure">Retención vs. cobranza, con la misma medida</span></li>
+      </ul>
+    </section>
+
+    <main class="card" id="card">
+      <div class="card-top">
+        <div class="lock" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path class="shackle" d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></div>
+        <div class="lang" role="group" aria-label="Idioma"><button type="button" data-lang="es" aria-pressed="true">ES</button><button type="button" data-lang="en" aria-pressed="false">EN</button></div>
+      </div>
+      <h2 data-en="Sign in">Entrar</h2>
+      <p class="sub" data-en="Restricted access. Use the credentials you were given for the case review.">Acceso restringido. Usa las credenciales que te compartieron para revisar el caso.</p>
+      <form id="login" novalidate>
+        <label class="field"><span data-en="User">Usuario</span>
+          <input id="user" name="user" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label class="field"><span data-en="Password">Contraseña</span>
+          <div class="pw"><input id="password" name="password" type="password" autocomplete="current-password" required>
+            <button type="button" class="eye" id="eye" aria-label="Mostrar contraseña" data-en-label="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+        </label>
+        <p class="msg" id="msg" role="alert" aria-live="assertive"></p>
+        <button class="go" id="go" type="submit"><span class="go-label" data-en="Enter the radar">Entrar al radar</span><span class="spinner" aria-hidden="true"></span><svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+      </form>
+      <ul class="trust">
+        <li data-en="Encrypted connection (HTTPS)">Conexión cifrada (HTTPS)</li>
+        <li data-en="Locks after 10 failed tries">Se bloquea tras 10 intentos fallidos</li>
+        <li data-en="Session expires in 12 h">La sesión expira en 12 h</li>
+      </ul>
+    </main>
+  </div>
+  <footer class="foot" data-en="Case study for the BillPay Mexico Lead PM process · not an official Clara product">Caso de estudio para el proceso de Lead PM de BillPay México · no es un producto oficial de Clara</footer>
+  <script src="/static/login.js"></script>
+</body>
+</html>

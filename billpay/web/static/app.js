@@ -33,7 +33,7 @@ const INTERVIEWS = {
 };
 const STATE_NAMES = { ACTIVE: "Activa", LAPSED: "Perdida real", NOT_DUE: "Sin vencimientos", INSUFFICIENT_DATA: "Cobertura insuficiente", IMMATURE: "Reciente" };
 
-const PAGE_API = 3;   // must match API_VERSION in server.py
+const PAGE_API = 4;   // must match API_VERSION in server.py
 let DS = "default";
 let LANG = document.documentElement.getAttribute("lang") === "en" ? "en" : "es";
 let CURRENT_CID = null;
@@ -68,6 +68,7 @@ async function api(path) {
     res = await fetch(path + (params.length ? (path.includes("?") ? "&" : "?") + params.join("&") : ""));
     body = await res.json().catch(() => ({ error: "bad response" }));
   } finally { loading(-1); }
+  if (res.status === 401) { window.location.reload(); throw new Error("sesión expirada"); }   // back to the sign-in screen
   if (!res.ok) throw new Error(body.error || res.statusText);
   cache[key] = body;
   return body;
@@ -1105,3 +1106,13 @@ async function renderRehearsal() {
     } catch (err) { out.innerHTML = `<div class="notice error">${esc(err.message)}</div>`; }
   };
 }
+
+/* Sign out: only shown when the server requires sign-in and this browser has a session. */
+fetch("/api/session").then((r) => r.ok ? r.json() : null).catch(() => null).then((s) => {
+  const b = document.getElementById("logout");
+  if (!b || !s || !s.auth || !s.session) return;
+  b.hidden = false;
+  b.addEventListener("click", () => {
+    fetch("/auth/logout", { method: "POST", credentials: "same-origin" }).finally(() => window.location.reload());
+  });
+});

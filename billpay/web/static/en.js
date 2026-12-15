@@ -647,6 +647,9 @@ window.EN_EXACT = {
   "Este servidor corre una versión anterior de la app. Detenlo y vuelve a iniciarlo con python3 -m billpay serve.": "This server runs an older version of the app. Stop it and start it again with python3 -m billpay serve.",
   "Calculando los hallazgos con la data del caso…": "Computing the findings from the case data…",
   "Cargando": "Loading",
+  "sesión expirada": "session expired",
+  "Salir": "Sign out",
+  "Cerrar sesión": "Sign out",
 };
 
 window.EN_PATTERNS = [

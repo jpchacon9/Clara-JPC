@@ -62,7 +62,7 @@ def _jsonable(value):
     raise TypeError(type(value).__name__)
 
 
-API_VERSION = 3   # bumped when routes change; the page warns if the server is older
+API_VERSION = 4   # bumped when routes change; the page warns if the server is older
 LANG = threading.local()   # per-request language ("es" default, "en" on ?lang=en)
 
 
@@ -149,7 +149,54 @@ class FailedLogins:
 
 FAILED_LOGINS = FailedLogins()
 
-PUBLIC_STATIC = {"gate.css", "clara-logo.svg", "favicon.svg",
+class Sessions:
+    """Signed-in browsers: a random token in an HttpOnly, SameSite=Strict cookie, kept in
+    memory with an expiry (a restart signs everyone out, which is fine for this app)."""
+    COOKIE = "bp_session"
+    TTL = 12 * 3600
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.tokens = {}
+
+    def create(self):
+        import secrets
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        with self.lock:
+            self.tokens = {t: exp for t, exp in self.tokens.items() if exp > now}
+            if len(self.tokens) > 2000:
+                self.tokens.pop(min(self.tokens, key=self.tokens.get))
+            self.tokens[token] = now + self.TTL
+        return token
+
+    def valid(self, token):
+        if not token:
+            return False
+        with self.lock:
+            exp = self.tokens.get(token)
+            if exp is None or exp < time.time():
+                self.tokens.pop(token, None)
+                return False
+            return True
+
+    def drop(self, token):
+        with self.lock:
+            self.tokens.pop(token, None)
+
+
+SESSIONS = Sessions()
+
+
+def _cookie(handler, name):
+    for part in handler.headers.get("Cookie", "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == name:
+            return v
+    return None
+
+
+PUBLIC_STATIC = {"gate.css", "login.css", "login.js", "clara-logo.svg", "favicon.svg",
                  "vendor/fonts/geist.woff2", "vendor/fonts/source-serif-4.woff2"}
 GATE_TEXT = {
     "locked": ("Acceso cerrado", "Este servidor está cerrado por seguridad.",
@@ -374,6 +421,8 @@ class Handler(BaseHTTPRequestHandler):
         key = _client_key(self)
         if not FAILED_LOGINS.allowed(key):
             return False
+        if SESSIONS.valid(_cookie(self, Sessions.COOKIE)):
+            return True
         user, password = os.environ.get("APP_USER"), os.environ.get("APP_PASS")
         header = self.headers.get("Authorization", "")
         if not header.startswith("Basic "):
@@ -400,12 +449,13 @@ class Handler(BaseHTTPRequestHandler):
         if not FAILED_LOGINS.allowed(_client_key(self)):
             extra = {"Retry-After": str(FAILED_LOGINS.window)}
             if html:
-                return self._send(429, _gate("throttled"), "text/html; charset=utf-8", extra)
+                return self._static("login.html", status=429)
             return self._send(429, '{"error": "too many failed sign-ins; try again in 15 minutes"}', extra=extra)
-        extra = {"WWW-Authenticate": 'Basic realm="BillPay review", charset="UTF-8"'}
+        # No WWW-Authenticate header: browsers get the sign-in screen, never the native popup.
+        # Scripts and CI can still send Basic credentials up front (curl -u).
         if html:
-            return self._send(401, _gate("signin"), "text/html; charset=utf-8", extra)
-        self._send(401, '{"error": "authentication required"}', extra=extra)
+            return self._static("login.html", status=401)
+        self._send(401, '{"error": "authentication required"}')
 
     # ---- routes -----------------------------------------------------------
     def do_HEAD(self):
@@ -506,6 +556,9 @@ class Handler(BaseHTTPRequestHandler):
                 seg = seg if seg in SEGMENTS else "all"
                 return self._json(state.cached("highlights:%s:%s" % (seg, LANG.value),
                                                lambda: highlights(state.ds, seg, LANG.value)))
+            if path == "/api/session":
+                return self._json({"auth": auth_mode() == "on",
+                                   "session": SESSIONS.valid(_cookie(self, Sessions.COOKIE))})
             if path == "/api/version":
                 return self._json({"api": API_VERSION})
             if path == "/api/tripwires":
@@ -589,7 +642,7 @@ class Handler(BaseHTTPRequestHandler):
         from ..company import company_data
         return self._json(_web_text(company_data(state.ds, cid, ctx=self._ctx(state))))
 
-    def _static(self, name):
+    def _static(self, name, status=200):
         name = os.path.normpath(name).lstrip("/\\")
         full = os.path.join(STATIC, name)
         if not full.startswith(STATIC + os.sep) or not os.path.isfile(full):
@@ -599,12 +652,55 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         extra = {"Cache-Control": "private, max-age=86400"} if name.startswith("vendor" + os.sep) else None
         with open(full, "rb") as f:
-            return self._send(200, f.read(), ctype, extra)
+            return self._send(status, f.read(), ctype, extra)
+
+    def _session_cookie(self, token, max_age):
+        secure = "; Secure" if self.headers.get("X-Forwarded-Proto", "") == "https" else ""
+        return "%s=%s; Path=/; Max-Age=%d; HttpOnly; SameSite=Strict%s" % (Sessions.COOKIE, token, max_age, secure)
+
+    def _login(self):
+        mode = auth_mode()
+        if mode == "off":
+            return self._send(200, '{"ok": true, "auth": "off"}')
+        if mode != "on":
+            return self._send(503, json.dumps({"error": "locked", "reason": LOCKED_REASONS[mode]}))
+        # Same-origin only: a page on another site cannot sign a visitor in here.
+        origin = self.headers.get("Origin")
+        if origin and urlparse(origin).netloc != self.headers.get("Host", ""):
+            return self._send(403, '{"error": "cross-origin sign-in refused"}')
+        key = _client_key(self)
+        if not FAILED_LOGINS.allowed(key):
+            return self._send(429, json.dumps({"error": "throttled", "retry_after": FAILED_LOGINS.window}),
+                              extra={"Retry-After": str(FAILED_LOGINS.window)})
+        try:
+            length = min(int(self.headers.get("Content-Length") or 0), 4096)
+            payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            given_user, given_pass = str(payload.get("user", "")), str(payload.get("password", ""))
+        except Exception:
+            return self._send(400, '{"error": "bad request"}')
+        user, password = os.environ.get("APP_USER", ""), os.environ.get("APP_PASS", "")
+        ok_user = hmac.compare_digest(given_user.encode(), user.encode())
+        ok_pass = hmac.compare_digest(given_pass.encode(), password.encode())
+        if ok_user and ok_pass:
+            token = SESSIONS.create()
+            return self._send(200, '{"ok": true}', extra={"Set-Cookie": self._session_cookie(token, Sessions.TTL)})
+        FAILED_LOGINS.fail(key)
+        time.sleep(0.4)   # slows guessing a little more
+        if not FAILED_LOGINS.allowed(key):
+            return self._send(429, json.dumps({"error": "throttled", "retry_after": FAILED_LOGINS.window}),
+                              extra={"Retry-After": str(FAILED_LOGINS.window)})
+        left = FAILED_LOGINS.limit - len(FAILED_LOGINS._recent(key, time.time()))
+        return self._send(401, json.dumps({"error": "invalid", "left": left}))
 
     def do_POST(self):
+        url = urlparse(self.path)
+        if url.path == "/auth/login":
+            return self._login()
+        if url.path == "/auth/logout":
+            SESSIONS.drop(_cookie(self, Sessions.COOKIE))
+            return self._send(200, '{"ok": true}', extra={"Set-Cookie": self._session_cookie("", 0)})
         if not self._authorized():
             return self._deny()
-        url = urlparse(self.path)
         LANG.value = "en" if (parse_qs(url.query).get("lang") or ["es"])[0] == "en" else "es"
         if url.path in ("/api/copilot/explain", "/api/copilot/ask"):
             if not _copilot_limiter().allow(_client_key(self)):

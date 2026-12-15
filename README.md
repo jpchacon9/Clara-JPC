@@ -213,7 +213,10 @@ docs/                memo, assumptions, analysis, interviews, AI log
 4. Turn on auto-deploy, so a merge to `main` redeploys.
 
 **Security in prod:**
-- HTTPS (HSTS when the proxy says HTTPS), and basic-auth compared in constant time.
+- HTTPS (HSTS when the proxy says HTTPS). Browsers get a branded sign-in screen (no native
+  popup); a correct sign-in sets a random session token in an `HttpOnly; Secure;
+  SameSite=Strict` cookie that expires in 12 h, and cross-site sign-ins are refused. Scripts
+  and CI can still send basic-auth up front. Credentials are compared in constant time.
 - Fails closed when public without good credentials; 10 failed sign-ins per client in 15
   minutes lock that client for the rest of the window (429).
 - Text responses are gzipped on request; vendored assets are cached a day, API answers never.
