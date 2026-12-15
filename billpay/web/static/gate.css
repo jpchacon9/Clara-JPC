@@ -1,0 +1,23 @@
+@font-face { font-family: "Geist"; src: url("/static/vendor/fonts/geist.woff2") format("woff2"); font-weight: 100 900; }
+@font-face { font-family: "Source Serif 4"; src: url("/static/vendor/fonts/source-serif-4.woff2") format("woff2"); font-weight: 200 900; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body.gate { display: grid; place-items: center; padding: 24px; color: #fff; font: 15px/1.6 "Geist", system-ui, sans-serif;
+  background: radial-gradient(900px 500px at 80% 10%, rgb(42 85 168 / .45), transparent 60%),
+              radial-gradient(600px 400px at 10% 100%, rgb(134 234 99 / .12), transparent 60%),
+              linear-gradient(180deg, #011131, #00081c); }
+main { width: min(520px, 100%); padding: 40px 40px 30px; border: 1px solid rgb(255 255 255 / .12); border-radius: 24px;
+  background: rgb(13 52 116 / .35); box-shadow: 0 30px 80px rgb(0 0 0 / .35); animation: rise .6s cubic-bezier(.22,.75,.22,1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+img { display: block; height: 22px; width: auto; margin-bottom: 34px; }
+.lock { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 22px; border-radius: 18px; background: rgb(134 234 99 / .12); }
+.lock svg { width: 30px; height: 30px; fill: none; stroke: #86ea63; stroke-width: 1.8; stroke-linecap: round; }
+.locked .lock { animation: pulse 2s ease-in-out infinite; }
+.throttled .lock { background: rgb(242 139 130 / .14); } .throttled .lock svg { stroke: #f28b82; } .throttled .tag { color: #f28b82; background: rgb(242 139 130 / .12); }
+@keyframes pulse { 50% { box-shadow: 0 0 0 10px rgb(134 234 99 / .06); } }
+.tag { display: inline-block; margin: 0 0 12px; padding: 3px 11px; border-radius: 999px; background: rgb(134 234 99 / .14); color: #86ea63; font-size: 12px; font-weight: 650; letter-spacing: .03em; }
+h1 { margin: 0 0 12px; font: 500 32px/1.12 "Source Serif 4", Georgia, serif; letter-spacing: -.02em; }
+p { margin: 0 0 12px; color: rgb(255 255 255 / .75); }
+.en { color: rgb(255 255 255 / .45); font-size: 13px; }
+footer { margin-top: 28px; padding-top: 16px; border-top: 1px solid rgb(255 255 255 / .1); color: rgb(255 255 255 / .4); font-size: 11.5px; }
+@media (prefers-reduced-motion: reduce) { main, .locked .lock { animation: none; } }

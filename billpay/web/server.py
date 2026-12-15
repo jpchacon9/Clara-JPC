@@ -149,6 +149,37 @@ class FailedLogins:
 
 FAILED_LOGINS = FailedLogins()
 
+PUBLIC_STATIC = {"gate.css", "clara-logo.svg", "favicon.svg",
+                 "vendor/fonts/geist.woff2", "vendor/fonts/source-serif-4.woff2"}
+GATE_TEXT = {
+    "locked": ("Acceso cerrado", "Este servidor está cerrado por seguridad.",
+               "Es público y todavía no tiene usuario y contraseña configurados, así que no entrega ningún dato. "
+               "Quien lo administra debe definir APP_USER y APP_PASS (12 caracteres o más) y volver a desplegar.",
+               "Access closed · this public server has no credentials yet, so it serves no data."),
+    "signin": ("Acceso restringido", "Necesitas usuario y contraseña.",
+               "Este radar contiene datos del caso de BillPay México. Recarga la página para que el navegador "
+               "te pida las credenciales.",
+               "Restricted · reload the page to sign in."),
+    "throttled": ("Demasiados intentos", "Pausamos el acceso desde tu conexión.",
+                  "Hubo 10 intentos fallidos en 15 minutos. Espera 15 minutos y vuelve a intentarlo.",
+                  "Too many failed sign-ins · try again in 15 minutes."),
+}
+
+
+def _gate(kind):
+    """The sign-in screens (closed, sign in, too many tries): static text, no data, no script."""
+    title, head, body, en = GATE_TEXT[kind]
+    return ("<!DOCTYPE html><html lang=\"es\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+            "<title>Clara · %s</title><link rel=\"icon\" href=\"/static/favicon.svg\" type=\"image/svg+xml\">"
+            "<link rel=\"stylesheet\" href=\"/static/gate.css\"></head><body class=\"gate %s\">"
+            "<main><img src=\"/static/clara-logo.svg\" alt=\"Clara\" width=\"120\" height=\"24\">"
+            "<div class=\"lock\" aria-hidden=\"true\"><svg viewBox=\"0 0 24 24\"><rect x=\"5\" y=\"10.5\" width=\"14\" height=\"10\" rx=\"2.5\"/>"
+            "<path d=\"M8 10.5V8a4 4 0 0 1 8 0v2.5\"/></svg></div>"
+            "<p class=\"tag\">%s</p><h1>%s</h1><p>%s</p><p class=\"en\">%s</p>"
+            "<footer>BillPay México · Radar de retención · caso de estudio, no es un producto oficial de Clara</footer>"
+            "</main></body></html>") % (title, kind, title, head, body, en)
+
 
 COPILOT_LIMIT = None
 
@@ -360,14 +391,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def _deny(self):
         mode = auth_mode()
+        html = "text/html" in self.headers.get("Accept", "") and not self.path.startswith("/api/")
         if mode != "on" and mode != "off":
             # Fail closed: a public server without good credentials serves nothing.
+            if html:
+                return self._send(503, _gate("locked"), "text/html; charset=utf-8")
             return self._send(503, json.dumps({"error": LOCKED_REASONS[mode]}), "application/json; charset=utf-8")
         if not FAILED_LOGINS.allowed(_client_key(self)):
-            return self._send(429, '{"error": "too many failed sign-ins; try again in 15 minutes"}',
-                              extra={"Retry-After": str(FAILED_LOGINS.window)})
-        self._send(401, '{"error": "authentication required"}',
-                   extra={"WWW-Authenticate": 'Basic realm="BillPay review", charset="UTF-8"'})
+            extra = {"Retry-After": str(FAILED_LOGINS.window)}
+            if html:
+                return self._send(429, _gate("throttled"), "text/html; charset=utf-8", extra)
+            return self._send(429, '{"error": "too many failed sign-ins; try again in 15 minutes"}', extra=extra)
+        extra = {"WWW-Authenticate": 'Basic realm="BillPay review", charset="UTF-8"'}
+        if html:
+            return self._send(401, _gate("signin"), "text/html; charset=utf-8", extra)
+        self._send(401, '{"error": "authentication required"}', extra=extra)
 
     # ---- routes -----------------------------------------------------------
     def do_HEAD(self):
@@ -378,6 +416,8 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if path == "/healthz":
             return self._send(200, "ok", "text/plain; charset=utf-8")
+        if path.startswith("/static/") and path[len("/static/"):] in PUBLIC_STATIC:
+            return self._static(path[len("/static/"):])   # the sign-in screen's own look; no data
         if not self._authorized():
             return self._deny()
         q = parse_qs(url.query)

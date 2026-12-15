@@ -63,6 +63,24 @@ class SecurityTests(unittest.TestCase):
             self.assertEqual(self.get("/")[0].status, 503)
             self.assertEqual(self.get("/healthz")[0].status, 200)   # the platform health check still passes
 
+    def test_gate_pages_for_browsers(self):
+        html = {"Accept": "text/html,application/xhtml+xml"}
+        with self.env():
+            res, body = self.get("/", html)
+            self.assertEqual(res.status, 503)
+            self.assertIn(b"Acceso cerrado", body)
+            self.assertNotIn(b"540", body)
+            self.assertEqual(self.get("/static/gate.css")[0].status, 200)       # the gate's own look
+            self.assertEqual(self.get("/static/clara-logo.svg")[0].status, 200)
+            self.assertEqual(self.get("/static/app.js")[0].status, 503)         # nothing else
+            res, _ = self.get("/api/summary", html)
+            self.assertIn("application/json", res.getheader("Content-Type"))     # APIs stay JSON
+        with self.env(APP_USER="clara", APP_PASS=GOOD):
+            res, body = self.get("/", html)
+            self.assertEqual(res.status, 401)
+            self.assertIn(b"Acceso restringido", body)
+            self.assertIn("Basic", res.getheader("WWW-Authenticate"))
+
     def test_weak_password_is_locked(self):
         with self.env(APP_USER="clara", APP_PASS="short"):
             self.assertEqual(server.auth_mode(), "locked_weak")
