@@ -28,7 +28,13 @@ jobs:
       - name: Build and smoke-test the prod image
         run: |
           docker build -t billpay-review .
-          docker run -d --name app -p 8000:8000 -e APP_USER=ci -e APP_PASS=ci billpay-review
+          docker run -d --name app -p 8000:8000 -e APP_USER=ci -e APP_PASS=ci-smoke-passphrase billpay-review
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/summary)" = "401"
-          curl -fsS -u ci:ci http://127.0.0.1:8000/api/summary | grep -q '"ACTIVE": 540'
+          curl -fsS -u ci:ci-smoke-passphrase http://127.0.0.1:8000/api/summary | grep -q '"ACTIVE": 540'
+          # fail closed: the same image without credentials, or with a short password, serves nothing
+          docker run -d --name open -p 8001:8000 billpay-review
+          docker run -d --name weak -p 8002:8000 -e APP_USER=ci -e APP_PASS=short billpay-review
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8001/healthz && curl -fsS http://127.0.0.1:8002/healthz && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/api/summary)" = "503"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -u ci:short http://127.0.0.1:8002/api/summary)" = "503"
