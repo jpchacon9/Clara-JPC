@@ -298,12 +298,13 @@ attached.
 
 | Claim | How it is checked | Where |
 |---|---|---|
-| The five columns follow Annex 1 | A **second implementation**, written from the annex without reading `review.py`, must agree on every row of the packet and of random synthetic packets with timestamps on every window edge | `tests/reference_review.py`, `tests/test_reference_match.py` |
+| The five columns follow Annex 1 and the live change (ACTIVE needs 2 payments) | A **second implementation**, written from the annex without reading `review.py`, must agree on every row of the packet and of random synthetic packets with timestamps on every window edge | `tests/reference_review.py`, `tests/test_reference_match.py` |
 | Each rule holds at its edges | One test per rule and per edge: activation at exactly 2026-01-08 00:00:00, a payment at 23:59:59, a one-day coverage gap, AUTO + MANUAL on one payment, rounding | `tests/test_rules.py`, `tests/test_invariants.py`, `tests/test_golden.py` |
 | It works on data it never saw | BOM, CRLF, reordered and extra columns, lower-case codes, header-only files, renamed companies; missing files or columns exit 2 with a clear message | `tests/test_robustness.py`, `tests/test_session_tools.py` |
-| The memo can't drift | Every number in `docs/memo.md` is recomputed from the data | `tests/test_memo_numbers.py` |
+| The memo can't drift | Every number in `docs/memo.md` is recomputed from the data, under Annex 1's one-payment rule it was written for | `tests/test_memo_numbers.py` |
 | The app shows the memo's numbers | The Panorama slides and the simulator defaults are pinned to the memo | `tests/test_highlights.py`, `tests/test_risk_sim_alerts.py` |
-| The live change is safe | Moving a cut in `config.py` changes exactly what the tests expect | `tests/test_config_change.py` |
+| The live change is safe | Moving a cut in `config.py` changes exactly what the tests expect; going back to one payment moves exactly the 71 companies that paid once | `tests/test_config_change.py` |
+| The live change is told honestly | Every count of the first finding adds up; no title contradicts its number; the churn analyses and the risk labels leave out the 64 LAPSED that paid since 1 May; no company page says a paying company stopped | `tests/test_two_payment_rule_story.py` |
 | The English UI is complete | Every Spanish string in the page has an English entry | `tests/test_en_dictionary.py` |
 | Prod fails closed | No credentials or a short password returns 503; the sign-in flow, cookie flags, throttling and cross-site refusal are each tested | `tests/test_security.py` |
 | Interpretation choices are explicit | Every decision is written down and points to the test that pins it | [`docs/assumptions.md`](docs/assumptions.md) |
@@ -397,6 +398,7 @@ loads.
 | **6. Decision tools** | Risk score, alerts, simulator, traffic light, incident desk, what-if, unseen-packet generator | Held-out validation; simulator pinned to the memo |
 | **7. The app** | Twelve views, Panorama with slicer and slides, ES/EN, light/dark, Clara branding | Browser-checked in both languages and themes |
 | **8. Production** | Docker on EasyPanel, sign-in, fail-closed, throttling, CSP, warm caches | Security tests in CI, plus a smoke test of the image |
+| **9. The live change** | ACTIVE needs **2** settled payments since 1 May (`active_min_payments`). LAPSED split into exits (no payment since 1 May, 240) and those LAPSED only by the threshold (64, 53 of them bimonthly RCV/INFONAVIT); churn analyses use exits; every screen says which is which | Both implementations updated; a QA agent recomputed production from the CSVs (0 differences) and its findings were fixed and pinned in tests; production checked byte-identical to `main` |
 
 ---
 
