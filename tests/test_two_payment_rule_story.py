@@ -113,6 +113,8 @@ class TwoPaymentRuleStory(unittest.TestCase):
         with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as f:
             html = f.read()
         self.assertIn("ACTIVE exige 2 pagos", html)
+        self.assertNotIn("dejó de pagarlo con BillPay", html)   # 64 LAPSED did keep paying
+        self.assertIn("Las que pagaron una sola vez no se han ido", html)
 
 
 if __name__ == "__main__":

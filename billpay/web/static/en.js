@@ -629,7 +629,7 @@ window.EN_EXACT = {
   "CORTE 05 JUL 2026": "CUT-OFF 05 JUL 2026",
   "BillPay no pierde clientes por precio.": "BillPay is not losing customers to price.",
   "Los pierde en el cierre de mes.": "It loses them at month-end close.",
-  "Solo es pérdida quien tenía algo que pagar, Clara podía verlo y dejó de pagarlo con BillPay.": "It only counts as a loss if the company had something due, Clara could see it, and it stopped paying it with BillPay.",
+  "Solo es pérdida quien tenía algo que pagar, Clara podía verlo y no hizo 2 pagos con BillPay desde el 1 de mayo. Las que pagaron una sola vez no se han ido: el Panorama las separa.": "It only counts as a loss if the company had something due, Clara could see it, and it made fewer than 2 BillPay payments since 1 May. Those that paid once have not left: the Panorama shows them apart.",
   "Ver las compañías perdidas": "See the lost companies",
   "Segmento": "Segment",
   "carrusel": "carousel",
