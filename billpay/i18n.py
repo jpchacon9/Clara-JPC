@@ -120,6 +120,8 @@ LITERALS = {
     # key findings: titles
     "The dashboard's 'half inactive' is mostly not lost":
         "La 'mitad inactiva' del tablero en su mayoría no está perdida",
+    "Most of the dashboard's 'half inactive' is lost under the two-payment rule":
+        "Con la regla de dos pagos, la mayor parte de la 'mitad inactiva' del tablero sí está perdida",
     "The month-5 drop is the end of the FIN0_120 offer":
         "La caída del mes 5 es el fin de la oferta FIN0_120",
     "Offer companies lapse 2.5x more and lost money while free":
@@ -248,6 +250,13 @@ def _coverage_gaps(text: str) -> str:
 def _rule_2_met(m):
     n = m.group(1)
     return "regla 2: %s %s del %s al %s; el último, el %s" % (
+        n, _pl(n, "pago liquidado creado", "pagos liquidados creados"),
+        m.group(2), m.group(3), m.group(4))
+
+
+def _rule_2_short(m):
+    n = m.group(1)
+    return "regla 2 no se cumple: solo %s %s del %s al %s; se necesitan %s" % (
         n, _pl(n, "pago liquidado creado", "pagos liquidados creados"),
         m.group(2), m.group(3), m.group(4))
 
@@ -399,6 +408,8 @@ _RAW_RULES = [
     (r"rule 1: activated (.+), on or after (.+)", "regla 1: activada el {1}, a partir del {2}"),
     (r"rule 2 not met: no settled payment created (\S+) to (\S+)",
      "regla 2 no se cumple: ningún pago liquidado creado del {1} al {2}"),
+    (r"rule 2 not met: only (\d+) settled payment\(s\) created (\S+) to (\S+), (\d+) needed",
+     _rule_2_short),
     (r"rule 2: (\d+) settled payment\(s\) created (\S+) to (\S+), last on (.+)", _rule_2_met),
     (r"rule 3 not met: coverage COMPLETE every day (\S+) to (\S+)",
      "regla 3 no se cumple: cobertura COMPLETE todos los días del {1} al {2}"),
@@ -489,6 +500,12 @@ _RAW_RULES = [
      "{3} pagaron desde el 1 de mayo ({4} de ellas solo RCV/INFONAVIT bimestral), {5} no tenían "
      "nada por vencer y {6} perdieron su conexión con el SAT o el ERP."),
     (r"Really lapsed: %s \(%s\)\." % (_X, _X), "Perdidas de verdad: {1} ({2})."),
+    (r"ACTIVE now needs two settled payments since 1 May: %s companies that paid once are not "
+     r"ACTIVE; %s of them are LAPSED, %s of those on the bimonthly RCV/INFONAVIT schedule\."
+     % ((_X,) * 3),
+     "ACTIVE ahora exige dos pagos liquidados desde el 1 de mayo: {1} compañías que pagaron una "
+     "sola vez no quedan ACTIVE; {2} de ellas son LAPSED, {3} de esas con el calendario "
+     "bimestral de RCV/INFONAVIT."),
     (r"Offer companies fall from %s%% paying in period 4 to %s%% in period 5 \(offer ends day "
      r"120\)\." % (_X, _X),
      "Las compañías con oferta caen de {1}% con pagos en el periodo 4 a {2}% en el periodo 5 "

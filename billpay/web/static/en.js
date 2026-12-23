@@ -744,7 +744,7 @@ window.EN_PATTERNS = [
   [/^([\d.]+)% de ([\d,]+) pagos$/, "$1% of $2 payments"],
   [/^(.+): cambia en ([\d,]+) compañías$/, "$1: changes for $2 companies"],
   [/^Primera lectura:$/, "First readout:"],
-  [/^Anexo 1: (.+)$/, "Annex 1: $1"],
+  [/^Valor actual: (.+)$/, "Current value: $1"],
   [/^Las dos caben en las 72 semanas \(A \+ F (\d+), ambas (\d+)\)\.$/, "Both fit in the 72 weeks (A + F $1, both $2)."],
   [/^Las dos juntas no caben en las 72 semanas \(A \+ F (\d+), ambas (\d+)\)\.$/, "Both together do not fit in the 72 weeks (A + F $1, both $2)."],
   [/^(\d[\d,]*) de (\d[\d,]*) maduras$/, "$1 of $2 matured"],

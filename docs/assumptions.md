@@ -27,7 +27,7 @@ Run: `python3 -m unittest discover -s tests -v` (Python 3.9+, standard library o
 | # | Decision | Test |
 |---|----------|------|
 | R1 | IMMATURE means `activated_at >= 2026-01-08 00:00:00`. 2026-01-07 23:59:59 is mature. | test_rules::TestImmature::* |
-| R2 | ACTIVE means a SETTLED payment with `2026-05-01 00:00:00 <= created_at <= 2026-07-05 23:59:59`, by `created_at` (not by settlement date). A payment after the data end does not count. | test_rules::TestActive::* |
+| R2 | ACTIVE means at least **two** distinct SETTLED payments (by `payment_id`) with `2026-05-01 00:00:00 <= created_at <= 2026-07-05 23:59:59`, by `created_at` (not by settlement date). Annex 1 asked for one; the live change raised it to two (`Config.active_min_payments`). Two payments the same day count as two; the same `payment_id` twice counts once. A payment after the data end does not count. | test_rules::TestActive::*, test_config_change::test_back_to_annex_1_one_payment |
 | R3 | Coverage is the UNION of COMPLETE periods across all sources (SAT_SYNC, ERP_SYNC). Both ends are included. PARTIAL and DISCONNECTED periods cover nothing, and they do not cancel a COMPLETE period of another source for the same days. No coverage rows means INSUFFICIENT_DATA. | test_rules::TestInsufficientData::* |
 | R4 | NOT_DUE counts obligations of any `obligation_type` (supplier invoices and GOV_RCV_INFONAVIT) and any settlement status (paid, unknown channel or unpaid). Only `due_at` decides the month. | test_rules::TestNotDue::* |
 | R5 | Rules are applied in order, and the first match wins. For example, an IMMATURE company with recent payments is IMMATURE, and an ACTIVE company with a coverage gap is ACTIVE. | test_rules::TestImmature::test_immature_wins_over_active, test_rules::TestActive::test_active_wins_over_insufficient_data |
@@ -69,6 +69,7 @@ Run: `python3 -m unittest discover -s tests -v` (Python 3.9+, standard library o
 
 ## Golden numbers on data/ (verified by both implementations)
 
-1,200 rows: IMMATURE 300, ACTIVE 540, INSUFFICIENT_DATA 30, NOT_DUE 90, LAPSED 240.
+1,200 rows: IMMATURE 300, ACTIVE 469, INSUFFICIENT_DATA 30, NOT_DUE 97, LAPSED 304
+(two-payment rule). Under Annex 1's one-payment rule: ACTIVE 540, NOT_DUE 90, LAPSED 240.
 The contribution sum is 7,791,420.78. 67 companies have an empty billpay_share_3m and
 310 have an empty not_auto_matched_share_3m (test_golden.py).

@@ -4,6 +4,7 @@ The bases (does the company have a qualifying obligation / payment?) are
 recomputed here from the raw CSVs, independently of both implementations.
 """
 import os
+from collections import defaultdict
 import re
 import shutil
 import subprocess
@@ -57,8 +58,12 @@ class InvariantsMixin:
         pays = fx.read_csv(os.path.join(folder, "payments.csv"))
         cls.match_base = {p["company_id"] for p in pays if p["status"].upper() == "SETTLED"
                           and "2026-04-01 00:00:00" <= p["created_at"] <= "2026-06-30 23:59:59"}
-        cls.active_base = {p["company_id"] for p in pays if p["status"].upper() == "SETTLED"
-                           and "2026-05-01 00:00:00" <= p["created_at"] <= "2026-07-05 23:59:59"}
+        in_window = defaultdict(set)   # rule 2 after the live change: two distinct payments
+        for p in pays:
+            if (p["status"].upper() == "SETTLED"
+                    and "2026-05-01 00:00:00" <= p["created_at"] <= "2026-07-05 23:59:59"):
+                in_window[p["company_id"]].add(p["payment_id"])
+        cls.active_base = {c for c, ids in in_window.items() if len(ids) >= 2}
 
     @classmethod
     def tearDownClass(cls):
@@ -108,7 +113,7 @@ class InvariantsMixin:
             self.assertEqual(r["retention_state"] == "IMMATURE",
                              self.activated[r["company_id"]] >= CUT, r["company_id"])
 
-    def test_active_iff_mature_with_recent_settled_payment(self):
+    def test_active_iff_mature_with_two_recent_settled_payments(self):
         for r in self.rows:
             cid = r["company_id"]
             expected = self.activated[cid] < CUT and cid in self.active_base

@@ -115,12 +115,18 @@ def retention_state(company: dict, ix: Index, cfg: Config):
     # (2) ACTIVE
     recent = [p for p in ix.payments.get(cid, [])
               if _settled(p) and cfg.active_from <= p["created_at"] <= cfg.active_to]
-    if recent:
+    need = max(1, cfg.active_min_payments)
+    n_recent = len({p["payment_id"] for p in recent})  # distinct payments, not rows
+    if n_recent >= need:
         last = max(p["created_at"] for p in recent)
         return ACTIVE, ["rule 2: %d settled payment(s) created %s to %s, last on %s"
-                        % (len(recent), cfg.active_from.date(), cfg.active_to.date(), last)]
-    reasons = ["rule 2 not met: no settled payment created %s to %s"
-               % (cfg.active_from.date(), cfg.active_to.date())]
+                        % (n_recent, cfg.active_from.date(), cfg.active_to.date(), last)]
+    if not recent:
+        reasons = ["rule 2 not met: no settled payment created %s to %s"
+                   % (cfg.active_from.date(), cfg.active_to.date())]
+    else:
+        reasons = ["rule 2 not met: only %d settled payment(s) created %s to %s, %d needed"
+                   % (n_recent, cfg.active_from.date(), cfg.active_to.date(), need)]
 
     # (3) INSUFFICIENT_DATA
     gaps = uncovered_days(ix.coverage.get(cid, []), cfg)

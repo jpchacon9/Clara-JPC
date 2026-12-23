@@ -18,9 +18,11 @@ class Config:
     # Rule 1, IMMATURE: activated_at on or after this instant.
     immature_from: datetime = datetime(2026, 1, 8, 0, 0, 0)
 
-    # Rule 2, ACTIVE: a SETTLED payment created inside [active_from, active_to].
+    # Rule 2, ACTIVE: at least `active_min_payments` SETTLED payments created inside
+    # [active_from, active_to]. Annex 1 asks for one; the live change raised it to two.
     active_from: datetime = datetime(2026, 5, 1, 0, 0, 0)
     active_to: datetime = datetime(2026, 7, 5, 23, 59, 59)
+    active_min_payments: int = 2
 
     # Rule 3, INSUFFICIENT_DATA: every day in [coverage_from, coverage_to] must sit
     # inside a COMPLETE period of data_coverage.csv.

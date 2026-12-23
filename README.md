@@ -35,8 +35,17 @@ git clone https://github.com/jpchacon9/Clara-JPC && cd Clara-JPC
 python3 -m billpay review --data data --out company_review.csv
 ```
 
-On the packet it writes **1,200 rows in about 2 seconds**: ACTIVE 540 · IMMATURE 300 · LAPSED 240 ·
-NOT_DUE 90 · INSUFFICIENT_DATA 30. Point `--data` at any folder with the eight files, including
+On the packet it writes **1,200 rows in about 2 seconds**: ACTIVE 469 · IMMATURE 300 · LAPSED 304 ·
+NOT_DUE 97 · INSUFFICIENT_DATA 30.
+
+> [!IMPORTANT]
+> **Live change: ACTIVE now needs two settled payments** created 1 May – 5 Jul, not one as in
+> Annex 1. It is one value, `active_min_payments` in [`billpay/config.py`](billpay/config.py).
+> 71 matured companies paid exactly once in the window and are no longer ACTIVE (64 LAPSED,
+> 7 NOT_DUE); 53 of the 64 pay only the bimonthly RCV/INFONAVIT (paid mid-May, next due
+> mid-July, after the cut). `python3 -m billpay whatif --set active_min_payments=1` shows the
+> Annex 1 result (ACTIVE 540 · LAPSED 240 · NOT_DUE 90). The story, figures and memo below were
+> written under Annex 1's one-payment rule. Point `--data` at any folder with the eight files, including
 one the app has never seen.
 
 | Column | What it holds |
@@ -51,7 +60,7 @@ one the app has never seen.
 flowchart TD
     A([company]) --> R1["1 · activated on or after 2026-01-08?"]
     R1 -- yes --> IMM["IMMATURE"]
-    R1 -- no --> R2["2 · settled payment created May 1 – Jul 5?"]
+    R1 -- no --> R2["2 · 2+ settled payments created May 1 – Jul 5?"]
     R2 -- yes --> ACT["ACTIVE"]
     R2 -- no --> R3["3 · any day Apr–Jun outside a COMPLETE coverage period?"]
     R3 -- yes --> INS["INSUFFICIENT_DATA"]

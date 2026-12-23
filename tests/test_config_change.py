@@ -26,10 +26,14 @@ def as_map(rows):
     return {r.company_id: r.as_csv() for r in rows}
 
 
-def settled_between(start, end):
-    return {p["company_id"] for p in fx.read_csv(os.path.join(fx.DATA, "payments.csv"))
-            if p["status"] == "SETTLED"
-            and start <= datetime.strptime(p["created_at"], "%Y-%m-%d %H:%M:%S") <= end}
+def settled_between(start, end, at_least=2):
+    """Companies with at least `at_least` distinct settled payments created in [start, end]."""
+    ids = {}
+    for p in fx.read_csv(os.path.join(fx.DATA, "payments.csv")):
+        if (p["status"] == "SETTLED"
+                and start <= datetime.strptime(p["created_at"], "%Y-%m-%d %H:%M:%S") <= end):
+            ids.setdefault(p["company_id"], set()).add(p["payment_id"])
+    return {c for c, s in ids.items() if len(s) >= at_least}
 
 
 
@@ -46,9 +50,26 @@ class TestConfigChangeOnRealData(unittest.TestCase):
     def states(self, rows):
         return Counter(r["retention_state"] for r in rows.values())
 
-    def test_default_config_is_annex_1(self):
+    def test_default_config_is_the_live_rule(self):
         self.assertEqual(Config(), DEFAULT)
+        self.assertEqual(DEFAULT.active_min_payments, 2)
         self.assertEqual(as_map(review(self.ds, Config())), self.base)
+
+    def test_back_to_annex_1_one_payment(self):
+        """active_min_payments 2 -> 1: only companies with exactly one settled payment in the
+        window move, all of them to ACTIVE, and no other column changes."""
+        start, end = DEFAULT.active_from, DEFAULT.active_to
+        one = settled_between(start, end, 1) - settled_between(start, end, 2)
+        new = as_map(review(self.ds, DEFAULT.with_changes(active_min_payments=1)))
+        moved = {c for c in self.base if new[c]["retention_state"] != self.base[c]["retention_state"]}
+        mature = {c for c in self.base if self.base[c]["retention_state"] != "IMMATURE"}
+        self.assertEqual(moved, one & mature)
+        self.assertEqual({new[c]["retention_state"] for c in moved}, {"ACTIVE"})
+        for cid, row in self.base.items():
+            for col in ("billpay_share_3m", "not_auto_matched_share_3m", "contribution_3m_mxn"):
+                self.assertEqual(new[cid][col], row[col])
+        self.assertEqual(self.states(new), Counter({"ACTIVE": 540, "IMMATURE": 300, "LAPSED": 240,
+                                                    "NOT_DUE": 90, "INSUFFICIENT_DATA": 30}))
 
     def test_with_changes_returns_new_config_and_leaves_default(self):
         cfg = DEFAULT.with_changes(active_from=datetime(2026, 6, 1))
@@ -94,7 +115,8 @@ class TestConfigChangeOnRealData(unittest.TestCase):
 class TestConfigChangeSynthetic(unittest.TestCase):
     def test_one_company_moves_from_active_to_lapsed(self):
         t = fx.merge(fx.lapsed_base("X1"),
-                     {"payments": [fx.payment("X1", "2026-05-15 10:00:00")]})
+                     {"payments": [fx.payment("X1", "2026-05-15 10:00:00"),
+                                   fx.payment("X1", "2026-06-10 10:00:00")]})
         folder = fx.write_packet(self, **t)
         self.assertEqual(fx.run_billpay(folder)["X1"]["retention_state"], "ACTIVE")
         cfg = Config().with_changes(active_from=datetime(2026, 6, 1))

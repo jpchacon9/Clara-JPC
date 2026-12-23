@@ -13,6 +13,7 @@ from collections import Counter
 from datetime import datetime, timedelta
 
 from .analysis import DATA_END, _build, _ctx
+from .config import DEFAULT
 
 SEGMENTS = ("all", "offer", "mid", "small")
 SEG_LABEL = {
@@ -86,6 +87,30 @@ def _inactive_split(ctx, seg):
             ("INSUFFICIENT_DATA", b.get("INSUFFICIENT_DATA", 0)), ("LAPSED", b.get("LAPSED", 0))]
 
 
+def _bimonthly_lapsed(ctx, seg):
+    """Matured LAPSED companies of the segment that paid exactly once since 1 May and only ever
+    on the bimonthly RCV/INFONAVIT schedule: LAPSED only because ACTIVE needs two payments."""
+    a_from, a_to = DEFAULT.active_from, DEFAULT.active_to
+    return sum(1 for c in ctx.matured if _in_seg(ctx, c, seg) and ctx.state(c) == "LAPSED"
+               and ctx.settled[c] and all(p["origin"] == "SCHEDULED" for p in ctx.settled[c])
+               and len({p["payment_id"] for p in ctx.settled[c]
+                        if a_from <= p["created_at"] <= a_to}) == 1)
+
+
+def _alarm_body(ctx, seg, L):
+    n = _bimonthly_lapsed(ctx, seg)
+    if DEFAULT.active_min_payments > 1 and not n:
+        return L("Sin pago en 30 días no siempre es abandono: unas no tenían nada que pagar y otras perdieron la conexión con el SAT.",
+                 "No payment in 30 days is not always churn: some had nothing due, some lost their SAT connection.")
+    if not n:
+        return L("Sin pago en 30 días no es abandono: unas pagan cada dos meses, otras no tenían nada que pagar y otras perdieron la conexión con el SAT.",
+                 "No payment in 30 days is not churn: some pay every other month, some had nothing due, some lost their SAT connection.")
+    return L("Sin pago en 30 días no siempre es abandono: unas no tenían nada que pagar y otras perdieron la conexión con el SAT. "
+             "Ojo: ACTIVE ahora exige dos pagos desde el 1 de mayo, así que %d que pagan RCV/INFONAVIT cada dos meses cuentan como pérdida." % n,
+             "No payment in 30 days is not always churn: some had nothing due, some lost their SAT connection. "
+             "Note: ACTIVE now needs two payments since 1 May, so %d that pay RCV/INFONAVIT every other month count as lost." % n)
+
+
 def _pct(v, d=0):
     return "—" if v is None else ("%." + str(d) + "f%%") % (v * 100)
 
@@ -133,8 +158,7 @@ def build(ds, seg="all", lang="es"):
                             "real loss · the dashboard says %s" % _pct(k["inactive_rate"], 1)),
             "title": L("%d de %d “inactivas” no se fueron." % (k["false_alarms"], k["inactive_30d"]),
                        "%d of %d “inactive” companies did not leave." % (k["false_alarms"], k["inactive_30d"])),
-            "body": L("Sin pago en 30 días no es abandono: unas pagan cada dos meses, otras no tenían nada que pagar y otras perdieron la conexión con el SAT.",
-                      "No payment in 30 days is not churn: some pay every other month, some had nothing due, some lost their SAT connection."),
+            "body": _alarm_body(ctx, seg, L),
             "chart": {"type": "hbars", "unit": "count", "bars": [
                 {"label": names[s], "value": v, "state": s, "accent": s == "LAPSED"} for s, v in split]},
         }

@@ -375,9 +375,29 @@ def _section_dashboard(ctx: Ctx, o: Out):
           "median over those ACTIVE-but-inactive companies of each company's median days between "
           "settled payments", "days")
 
+    # Rule 2 asks for a minimum number of settled payments since 1 May (config.active_min_payments).
+    # With two, a company that paid exactly once is not ACTIVE: say who they are.
+    a_from, a_to = DEFAULT.active_from, DEFAULT.active_to
+    once = [c for c in mat if ctx.state(c) != "ACTIVE"
+            and len({p["payment_id"] for p in ctx.settled[c] if a_from <= p["created_at"] <= a_to}) == 1]
+    o.put("rule2.paid_once_not_active", len(once),
+          "matured companies with exactly one settled payment created 1 May - 5 Jul that are not "
+          "ACTIVE because rule 2 asks for more than one (0 under Annex 1's one-payment rule)")
+    once_lapsed = [c for c in once if ctx.state(c) == "LAPSED"]
+    o.put("rule2.paid_once_lapsed", len(once_lapsed),
+          "of those, companies whose retention_state is LAPSED")
+    o.put("rule2.paid_once_lapsed_scheduled_only",
+          sum(1 for c in once_lapsed if all(p["origin"] == "SCHEDULED" for p in ctx.settled[c])),
+          "of those LAPSED, companies whose every settled payment is SCHEDULED (bimonthly "
+          "RCV/INFONAVIT: paid mid-May, next due mid-July, after the cut)")
+    o.put("dashboard.lapsed_paid_last_30d",
+          sum(1 for c in mat if ctx.state(c) == "LAPSED" and c not in set(inactive)),
+          "LAPSED companies that did pay in the last 30 days (only once since 1 May), so they are "
+          "not in the dashboard's 'inactive'")
+
     allst = Counter(ctx.state(c) for c in ctx.ids)
     for s in STATES:
-        o.put("states.%s" % s, allst.get(s, 0), "companies with retention_state %s (Annex 1 rules)" % s)
+        o.put("states.%s" % s, allst.get(s, 0), "companies with retention_state %s (rules 1-5)" % s)
     o.put("states.lapse_rate_matured", _div(allst.get("LAPSED", 0), len(mat)),
           "LAPSED / matured companies: the real lapse rate", "share")
 
@@ -1760,7 +1780,9 @@ def _findings(o: Out) -> List[dict]:
     def add(title, number, detail):
         F.append({"title": title, "number": number, "detail": detail})
 
-    add("The dashboard's 'half inactive' is mostly not lost",
+    mostly_lost = 2 * (V("dashboard.inactive_by_state.LAPSED") or 0) > (V("dashboard.inactive_30d") or 0)
+    add("Most of the dashboard's 'half inactive' is lost under the two-payment rule" if mostly_lost
+        else "The dashboard's 'half inactive' is mostly not lost",
         "%s of %s" % (V("states.LAPSED"), V("dashboard.matured_companies")),
         "%s of %s companies older than six months had no payment in the last 30 days, but %s paid "
         "since 1 May (%s of them only bimonthly RCV/INFONAVIT), %s had nothing due and %s lost their "
@@ -1768,7 +1790,13 @@ def _findings(o: Out) -> List[dict]:
             V("dashboard.inactive_30d"), V("dashboard.matured_companies"),
             V("dashboard.inactive_by_state.ACTIVE"), V("dashboard.inactive_active_scheduled_only"),
             V("dashboard.inactive_by_state.NOT_DUE"), V("dashboard.inactive_by_state.INSUFFICIENT_DATA"),
-            V("states.LAPSED"), _pct(V("states.lapse_rate_matured"))))
+            V("states.LAPSED"), _pct(V("states.lapse_rate_matured")))
+        + ("" if not V("rule2.paid_once_not_active") else
+           " ACTIVE now needs two settled payments since 1 May: %s companies that paid once are "
+           "not ACTIVE; %s of them are LAPSED, %s of those on the bimonthly RCV/INFONAVIT "
+           "schedule." % (
+               V("rule2.paid_once_not_active"), V("rule2.paid_once_lapsed"),
+               V("rule2.paid_once_lapsed_scheduled_only"))))
     add("The month-5 drop is the end of the FIN0_120 offer",
         "%s%% -> %s%%" % (V("curves.offer.30d.p4"), V("curves.offer.30d.p5")),
         "Offer companies fall from %s%% paying in period 4 to %s%% in period 5 (offer ends day 120). "
@@ -2006,8 +2034,13 @@ def _report_md(o: Out, curves, findings) -> str:
           V("dashboard.inactive_by_state.INSUFFICIENT_DATA"), V("insufficient.auth_revoked"),
           V("insufficient.auth_expired"), T.get("insufficient_data_gap_start_month"),
           V("dashboard.inactive_by_state.LAPSED")))
-    w("- Real lapse rate: %s (`states.lapse_rate_matured`). NOT_DUE by industry: %s.\n" % (
+    w("- Real lapse rate: %s (`states.lapse_rate_matured`). NOT_DUE by industry: %s." % (
         _pct(V("states.lapse_rate_matured")), T.get("not_due_by_industry")))
+    w("- Rule 2 threshold: %s matured companies paid exactly once since 1 May and are not ACTIVE "
+      "(`rule2.paid_once_not_active`; %s LAPSED, %s of them scheduled-only); %s LAPSED companies "
+      "paid in the last 30 days (`dashboard.lapsed_paid_last_30d`).\n" % (
+          V("rule2.paid_once_not_active"), V("rule2.paid_once_lapsed"),
+          V("rule2.paid_once_lapsed_scheduled_only"), V("dashboard.lapsed_paid_last_30d")))
     pl = T["retention_pooled"]
     hdr = ["period"] + ["dashboard avg", "offer 30d", "offer 60d", "no offer 30d", "no offer 60d",
                         "mid 30d", "mid 60d", "small 30d", "small 60d"]

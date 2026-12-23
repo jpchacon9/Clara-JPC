@@ -10,7 +10,9 @@ Interpretation decisions taken here (also listed in docs/assumptions.md):
   datetime value in those columns is truncated to its date.
 - Rule windows are closed intervals at second precision:
   IMMATURE   activated_at >= 2026-01-08 00:00:00
-  ACTIVE     SETTLED payment with 2026-05-01 00:00:00 <= created_at <= 2026-07-05 23:59:59
+  ACTIVE     at least 2 distinct SETTLED payments (payment_id) with
+             2026-05-01 00:00:00 <= created_at <= 2026-07-05 23:59:59
+             (Annex 1 says one; the live change raised it to two)
   coverage   every day 2026-04-01..2026-06-30 inside the UNION of COMPLETE periods
              (all sources pooled; PARTIAL / DISCONNECTED never cover)
   NOT_DUE    < 2 of {Apr, May, Jun 2026} contain an obligation due_at
@@ -44,6 +46,7 @@ COLUMNS = [
 IMMATURE_FROM = datetime(2026, 1, 8, 0, 0, 0)
 ACTIVE_FROM = datetime(2026, 5, 1, 0, 0, 0)
 ACTIVE_TO = datetime(2026, 7, 5, 23, 59, 59)
+ACTIVE_MIN_PAYMENTS = 2
 WIN_FROM_D = date(2026, 4, 1)
 WIN_TO_D = date(2026, 6, 30)
 WIN_FROM_DT = datetime(2026, 4, 1, 0, 0, 0)
@@ -98,7 +101,7 @@ def reference_review(folder):
 
     # payments
     pay_company = {}
-    active = set()
+    active_ids = {c: set() for c in companies}
     window_payments = {c: [] for c in companies}
     for r in _rows(folder, "payments.csv"):
         cid = r["company_id"]
@@ -107,7 +110,7 @@ def reference_review(folder):
         created = _dt(r["created_at"])
         pay_company[r["payment_id"]] = cid
         if ACTIVE_FROM <= created <= ACTIVE_TO:
-            active.add(cid)
+            active_ids[cid].add(r["payment_id"])
         if WIN_FROM_DT <= created <= WIN_TO_DT:
             window_payments[cid].append(r["payment_id"])
 
@@ -161,7 +164,7 @@ def reference_review(folder):
     for cid in companies:
         if activated[cid] >= IMMATURE_FROM:
             state = "IMMATURE"
-        elif cid in active:
+        elif len(active_ids[cid]) >= ACTIVE_MIN_PAYMENTS:
             state = "ACTIVE"
         elif len(covered[cid]) < n_days:
             state = "INSUFFICIENT_DATA"

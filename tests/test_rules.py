@@ -57,27 +57,61 @@ class TestImmature(RuleCase):
 
 
 class TestActive(RuleCase):
-    def case(self, created_at, status="SETTLED"):
-        return merge(lapsed_base(C), {"payments": [payment(C, created_at, status)]})
+    """Rule 2 after the live change: ACTIVE needs at least TWO distinct settled payments in
+    the window (Annex 1 asked for one; config.active_min_payments holds the number)."""
+    MID = "2026-06-15 10:00:00"
 
-    def test_settled_at_window_start_is_active(self):
-        self.assertState(self.case("2026-05-01 00:00:00"), "ACTIVE")
+    def case(self, *created, status="SETTLED"):
+        return merge(lapsed_base(C), {"payments": [payment(C, t, status) for t in created]})
 
-    def test_settled_at_window_end_is_active(self):
-        self.assertState(self.case("2026-07-05 23:59:59"), "ACTIVE")
+    def test_two_settled_at_window_start_are_active(self):
+        self.assertState(self.case("2026-05-01 00:00:00", self.MID), "ACTIVE")
 
-    def test_settled_one_second_before_window_is_not_active(self):
-        self.assertState(self.case("2026-04-30 23:59:59"), "LAPSED")
+    def test_two_settled_at_window_end_are_active(self):
+        self.assertState(self.case(self.MID, "2026-07-05 23:59:59"), "ACTIVE")
 
-    def test_payment_after_data_end_is_not_active(self):
-        self.assertState(self.case("2026-07-06 00:00:00"), "LAPSED")
+    def test_one_settled_payment_is_no_longer_enough(self):
+        t = self.case(self.MID)
+        self.assertState(t, "LAPSED")
+        from billpay.io import load_folder
+        from billpay.review import review
+        row = review(load_folder(fx.write_packet(self, **t)))[0]
+        self.assertIn("rule 2 not met: only 1 settled payment(s) created 2026-05-01 to "
+                      "2026-07-05, 2 needed", row.reasons)
 
-    def test_rejected_payment_in_window_does_not_count(self):
-        self.assertState(self.case("2026-06-15 10:00:00", status="REJECTED"), "LAPSED")
+    def test_annex_1_threshold_is_one_config_value_away(self):
+        from billpay.config import DEFAULT
+        got = fx.run_billpay(fx.write_packet(self, **self.case(self.MID)),
+                             DEFAULT.with_changes(active_min_payments=1))
+        self.assertEqual(got[C]["retention_state"], "ACTIVE")
+
+    def test_second_payment_one_second_before_window_does_not_count(self):
+        self.assertState(self.case("2026-04-30 23:59:59", self.MID), "LAPSED")
+
+    def test_second_payment_after_data_end_does_not_count(self):
+        self.assertState(self.case(self.MID, "2026-07-06 00:00:00"), "LAPSED")
+
+    def test_rejected_second_payment_does_not_count(self):
+        t = self.case(self.MID)
+        t["payments"].append(payment(C, "2026-06-20 10:00:00", "REJECTED"))
+        self.assertState(t, "LAPSED")
+
+    def test_same_payment_id_twice_counts_once(self):
+        t = self.case(self.MID)
+        t["payments"].append(dict(t["payments"][0]))
+        self.assertState(t, "LAPSED")
+
+    def test_two_payments_the_same_day_count_as_two(self):
+        self.assertState(self.case("2026-06-15 10:00:00", "2026-06-15 10:00:01"), "ACTIVE")
 
     def test_active_wins_over_insufficient_data(self):
-        t = {"companies": [company(C)], "payments": [payment(C, "2026-06-15 10:00:00")]}
+        t = {"companies": [company(C)],
+             "payments": [payment(C, self.MID), payment(C, "2026-06-20 10:00:00")]}
         self.assertState(t, "ACTIVE")
+
+    def test_one_payment_falls_through_to_later_rules(self):
+        t = {"companies": [company(C)], "payments": [payment(C, self.MID)]}
+        self.assertState(t, "INSUFFICIENT_DATA")
 
 
 class TestInsufficientData(RuleCase):

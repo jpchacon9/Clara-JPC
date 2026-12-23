@@ -7,7 +7,12 @@ analysis changes, this test says which sentence of the memo is now wrong.
 import os
 import unittest
 
+from unittest import mock
+
+from billpay import analysis
+from billpay import review as review_module
 from billpay.analysis import _build
+from billpay.config import DEFAULT
 from billpay.io import load_folder
 from tests.needs_data import module_requires_data
 
@@ -77,7 +82,16 @@ CLAIMS = [
 class MemoNumbersTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.metrics = _build(load_folder(os.path.join(ROOT, "data")))[0].metrics
+        # The memo was written and sent under Annex 1's rule 2 (one settled payment since 1 May).
+        # The app now asks for two; the memo's numbers are checked under the rule it was written
+        # for. Every review() call made while the memo's analysis builds uses that rule.
+        annex_1 = DEFAULT.with_changes(active_min_payments=1)
+        analysis._CACHE.clear()
+        try:
+            with mock.patch.object(review_module.review, "__defaults__", (annex_1,)):
+                cls.metrics = _build(load_folder(os.path.join(ROOT, "data")))[0].metrics
+        finally:
+            analysis._CACHE.clear()
         # The memo prices A and F together: the sum of the two costs in analysis.json.
         cls.metrics["derived.A+F.cost"] = (cls.metrics["invest.A.cost"]["value"]
                                            + cls.metrics["invest.F.cost"]["value"])

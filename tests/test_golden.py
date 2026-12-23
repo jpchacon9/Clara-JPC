@@ -15,8 +15,8 @@ sys.path.insert(0, os.path.dirname(HERE))
 
 import fixtures as fx  # noqa: E402
 
-GOLDEN_STATES = {"IMMATURE": 300, "ACTIVE": 540, "INSUFFICIENT_DATA": 30,
-                 "NOT_DUE": 90, "LAPSED": 240}
+GOLDEN_STATES = {"IMMATURE": 300, "ACTIVE": 469, "INSUFFICIENT_DATA": 30,
+                 "NOT_DUE": 97, "LAPSED": 304}  # ACTIVE needs 2 payments (live change)
 GOLDEN_CONTRIBUTION = Decimal("7791420.78")
 GOLDEN_EMPTY_BILLPAY = 67
 GOLDEN_EMPTY_NOT_AUTO = 310

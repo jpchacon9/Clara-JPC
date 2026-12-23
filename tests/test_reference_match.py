@@ -144,6 +144,8 @@ class TestReferenceMatchSynthetic(MatchMixin, unittest.TestCase):
         t = fx.merge(fx.lapsed_base("A"), fx.lapsed_base("B"), {
             "companies": [fx.company("C", "2026-01-08 00:00:00")],
             "payments": [fx.payment("A", "2026-05-01 00:00:00", payment_id="PA"),
+                         fx.payment("A", "2026-07-01 00:00:00", payment_id="PA2"),
+                         fx.payment("B", "2026-06-01 00:00:00", payment_id="PB2"),
                          fx.payment("B", "2026-04-15 00:00:00", payment_id="PB")],
             "payment_allocations": [fx.allocation("PB", "MANUAL")],
             "monthly_economics": [fx.economics("A", "2026-04", "1.005")],

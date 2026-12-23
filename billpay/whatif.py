@@ -19,6 +19,7 @@ EDITABLE = {
     "immature_from": ("datetime", "IMMATURE: activadas desde", "IMMATURE: activated from"),
     "active_from": ("datetime", "ACTIVE: pagos desde", "ACTIVE: payments from"),
     "active_to": ("datetime", "ACTIVE: pagos hasta", "ACTIVE: payments to"),
+    "active_min_payments": ("int", "ACTIVE: pagos liquidados mínimos", "ACTIVE: minimum settled payments"),
     "coverage_from": ("date", "Cobertura completa desde", "Complete coverage from"),
     "coverage_to": ("date", "Cobertura completa hasta", "Complete coverage to"),
     "not_due_min_months": ("int", "NOT_DUE: meses mínimos con vencimientos", "NOT_DUE: minimum months with dues"),

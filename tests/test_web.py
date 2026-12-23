@@ -85,7 +85,7 @@ class WebServerTests(unittest.TestCase):
         self.assertEqual(events[-1], {"done": True, "source": "deterministic"})
         text = "".join(e.get("t", "") for e in events)
         self.assertIn("Alertas antes del cierre", text)
-        self.assertIn("240", text)   # the corrected lapse count from the key findings
+        self.assertIn("304", text)   # the corrected lapse count from the key findings (2-payment rule)
 
     def test_company_explanation_without_key_uses_the_company_story(self):
         status, events = self.ask({"question": "", "mode": "explain_company", "company_id": "CMP-10088",

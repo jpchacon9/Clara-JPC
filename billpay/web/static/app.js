@@ -1082,8 +1082,8 @@ async function renderRehearsal() {
   const form = $("#whatif-form");
   form.innerHTML = `<label>Corte<select id="whatif-cut">${cuts.map((c) => `<option value="${esc(c.cut)}" data-default="${esc(c.default)}">${esc(c.label)}</option>`).join("")}</select></label><label>Valor nuevo<input id="whatif-value" maxlength="80" autocomplete="off"></label><button class="btn btn-dark" type="submit">Comparar</button><p class="muted small" id="whatif-default"></p>`;
   const sel = $("#whatif-cut"), val = $("#whatif-value");
-  const presets = { active_from: "2026-06-01", immature_from: "2025-12-01", not_due_min_months: "3", contribution_months: "2026-05,2026-06", coverage_from: "2026-05-01", coverage_to: "2026-06-15", active_to: "2026-06-30 23:59:59" };
-  const sync = () => { const o = sel.selectedOptions[0]; $("#whatif-default").textContent = `Anexo 1: ${o.dataset.default}`; val.value = presets[sel.value] || o.dataset.default; };
+  const presets = { active_from: "2026-06-01", active_min_payments: "1", immature_from: "2025-12-01", not_due_min_months: "3", contribution_months: "2026-05,2026-06", coverage_from: "2026-05-01", coverage_to: "2026-06-15", active_to: "2026-06-30 23:59:59" };
+  const sync = () => { const o = sel.selectedOptions[0]; $("#whatif-default").textContent = `Valor actual: ${o.dataset.default}`; val.value = presets[sel.value] || o.dataset.default; };
   sel.value = "active_from"; sel.onchange = sync; sync();
   form.onsubmit = async (e) => {
     e.preventDefault();
