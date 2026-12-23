@@ -748,7 +748,8 @@ function setDataset(key, label) {
   DS = key;
   $("#ds-label").textContent = label;
   $("#ds-reset").hidden = key === "default";
-  $("#dl-review").href = "/api/review.csv" + (key === "default" ? "" : "?ds=" + key);
+  const dl = $("#dl-review");  // the Companies tab download: the five columns for the loaded data
+  if (dl) dl.href = "/api/review.csv" + (key === "default" ? "" : "?ds=" + key);
   REVIEW = [];
   selectTab("overview");
   renderOverview().catch((e) => notice(e.message, true));

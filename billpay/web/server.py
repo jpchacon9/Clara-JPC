@@ -721,6 +721,7 @@ class Handler(BaseHTTPRequestHandler):
         if length > MAX_UPLOAD:
             return self._error(413, "the ZIP is larger than %d MB" % (MAX_UPLOAD // 2**20))
         raw = self.rfile.read(length)
+        tmp = None
         try:
             with tempfile.TemporaryDirectory(prefix="billpay-") as tmp:
                 names = extract_zip(raw, tmp)
@@ -732,7 +733,10 @@ class Handler(BaseHTTPRequestHandler):
             out.update({"ds": key, "files_found": names})
             return self._json(out)
         except DataError as exc:
-            return self._error(422, str(exc))
+            msg = str(exc)
+            if tmp:
+                msg = msg.replace(tmp, "ZIP")  # never show the server's temporary path
+            return self._error(422, msg)
         except Exception as exc:
             sys.stderr.write("upload failed: %s\n" % type(exc).__name__)
             return self._error(500, "could not process the upload: %s" % type(exc).__name__)
