@@ -106,9 +106,9 @@ def _alarm_body(ctx, seg, L):
         return L("Sin pago en 30 días no es abandono: unas pagan cada dos meses, otras no tenían nada que pagar y otras perdieron la conexión con el SAT.",
                  "No payment in 30 days is not churn: some pay every other month, some had nothing due, some lost their SAT connection.")
     return L("Sin pago en 30 días no siempre es abandono: unas no tenían nada que pagar y otras perdieron la conexión con el SAT. "
-             "Ojo: ACTIVE ahora exige dos pagos desde el 1 de mayo, así que %d que pagan RCV/INFONAVIT cada dos meses cuentan como pérdida." % n,
+             "Ojo: ACTIVE ahora exige %d pagos desde el 1 de mayo, así que %d que pagan RCV/INFONAVIT cada dos meses cuentan como pérdida." % (DEFAULT.active_min_payments, n),
              "No payment in 30 days is not always churn: some had nothing due, some lost their SAT connection. "
-             "Note: ACTIVE now needs two payments since 1 May, so %d that pay RCV/INFONAVIT every other month count as lost." % n)
+             "Note: ACTIVE now needs %d payments since 1 May, so %d that pay RCV/INFONAVIT every other month count as lost." % (DEFAULT.active_min_payments, n))
 
 
 def _pct(v, d=0):

@@ -380,6 +380,8 @@ def _section_dashboard(ctx: Ctx, o: Out):
     a_from, a_to = DEFAULT.active_from, DEFAULT.active_to
     once = [c for c in mat if ctx.state(c) != "ACTIVE"
             and len({p["payment_id"] for p in ctx.settled[c] if a_from <= p["created_at"] <= a_to}) == 1]
+    o.put("rule2.min_payments", DEFAULT.active_min_payments,
+          "settled payments since 1 May that rule 2 asks for (Annex 1: 1)")
     o.put("rule2.paid_once_not_active", len(once),
           "matured companies with exactly one settled payment created 1 May - 5 Jul that are not "
           "ACTIVE because rule 2 asks for more than one (0 under Annex 1's one-payment rule)")
@@ -390,8 +392,9 @@ def _section_dashboard(ctx: Ctx, o: Out):
           sum(1 for c in once_lapsed if all(p["origin"] == "SCHEDULED" for p in ctx.settled[c])),
           "of those LAPSED, companies whose every settled payment is SCHEDULED (bimonthly "
           "RCV/INFONAVIT: paid mid-May, next due mid-July, after the cut)")
+    inactive_set = set(inactive)
     o.put("dashboard.lapsed_paid_last_30d",
-          sum(1 for c in mat if ctx.state(c) == "LAPSED" and c not in set(inactive)),
+          sum(1 for c in mat if ctx.state(c) == "LAPSED" and c not in inactive_set),
           "LAPSED companies that did pay in the last 30 days (only once since 1 May), so they are "
           "not in the dashboard's 'inactive'")
 
@@ -1781,7 +1784,8 @@ def _findings(o: Out) -> List[dict]:
         F.append({"title": title, "number": number, "detail": detail})
 
     mostly_lost = 2 * (V("dashboard.inactive_by_state.LAPSED") or 0) > (V("dashboard.inactive_30d") or 0)
-    add("Most of the dashboard's 'half inactive' is lost under the two-payment rule" if mostly_lost
+    add("Most of the dashboard's 'half inactive' is lost under the %s-payment rule"
+        % V("rule2.min_payments") if mostly_lost
         else "The dashboard's 'half inactive' is mostly not lost",
         "%s of %s" % (V("states.LAPSED"), V("dashboard.matured_companies")),
         "%s of %s companies older than six months had no payment in the last 30 days, but %s paid "
@@ -1792,10 +1796,10 @@ def _findings(o: Out) -> List[dict]:
             V("dashboard.inactive_by_state.NOT_DUE"), V("dashboard.inactive_by_state.INSUFFICIENT_DATA"),
             V("states.LAPSED"), _pct(V("states.lapse_rate_matured")))
         + ("" if not V("rule2.paid_once_not_active") else
-           " ACTIVE now needs two settled payments since 1 May: %s companies that paid once are "
+           " ACTIVE now needs %s settled payments since 1 May: %s companies that paid once are "
            "not ACTIVE; %s of them are LAPSED, %s of those on the bimonthly RCV/INFONAVIT "
            "schedule." % (
-               V("rule2.paid_once_not_active"), V("rule2.paid_once_lapsed"),
+               V("rule2.min_payments"), V("rule2.paid_once_not_active"), V("rule2.paid_once_lapsed"),
                V("rule2.paid_once_lapsed_scheduled_only"))))
     add("The month-5 drop is the end of the FIN0_120 offer",
         "%s%% -> %s%%" % (V("curves.offer.30d.p4"), V("curves.offer.30d.p5")),

@@ -120,8 +120,6 @@ LITERALS = {
     # key findings: titles
     "The dashboard's 'half inactive' is mostly not lost":
         "La 'mitad inactiva' del tablero en su mayoría no está perdida",
-    "Most of the dashboard's 'half inactive' is lost under the two-payment rule":
-        "Con la regla de dos pagos, la mayor parte de la 'mitad inactiva' del tablero sí está perdida",
     "The month-5 drop is the end of the FIN0_120 offer":
         "La caída del mes 5 es el fin de la oferta FIN0_120",
     "Offer companies lapse 2.5x more and lost money while free":
@@ -500,11 +498,13 @@ _RAW_RULES = [
      "{3} pagaron desde el 1 de mayo ({4} de ellas solo RCV/INFONAVIT bimestral), {5} no tenían "
      "nada por vencer y {6} perdieron su conexión con el SAT o el ERP."),
     (r"Really lapsed: %s \(%s\)\." % (_X, _X), "Perdidas de verdad: {1} ({2})."),
-    (r"ACTIVE now needs two settled payments since 1 May: %s companies that paid once are not "
+    (r"Most of the dashboard's 'half inactive' is lost under the (\d+)-payment rule",
+     "Con la regla de {1} pagos, la mayor parte de la 'mitad inactiva' del tablero sí está perdida"),
+    (r"ACTIVE now needs %s settled payments since 1 May: %s companies that paid once are not "
      r"ACTIVE; %s of them are LAPSED, %s of those on the bimonthly RCV/INFONAVIT schedule\."
-     % ((_X,) * 3),
-     "ACTIVE ahora exige dos pagos liquidados desde el 1 de mayo: {1} compañías que pagaron una "
-     "sola vez no quedan ACTIVE; {2} de ellas son LAPSED, {3} de esas con el calendario "
+     % ((_X,) * 4),
+     "ACTIVE ahora exige {1} pagos liquidados desde el 1 de mayo: {2} compañías que pagaron una "
+     "sola vez no quedan ACTIVE; {3} de ellas son LAPSED, {4} de esas con el calendario "
      "bimestral de RCV/INFONAVIT."),
     (r"Offer companies fall from %s%% paying in period 4 to %s%% in period 5 \(offer ends day "
      r"120\)\." % (_X, _X),
