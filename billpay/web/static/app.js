@@ -31,7 +31,7 @@ const INTERVIEWS = {
   "CMP-10076": "E05", "CMP-10088": "E06", "CMP-10048": "E07", "CMP-10818": "E08",
   "CMP-10062": "E09", "CMP-10392": "E10", "CMP-10701": "E11", "CMP-10019": "E12",
 };
-const STATE_NAMES = { ACTIVE: "Activa", LAPSED: "Perdida real", NOT_DUE: "Sin vencimientos", INSUFFICIENT_DATA: "Cobertura insuficiente", IMMATURE: "Reciente" };
+const STATE_NAMES = { ACTIVE: "Activa", LAPSED: "Perdida", NOT_DUE: "Sin vencimientos", INSUFFICIENT_DATA: "Cobertura insuficiente", IMMATURE: "Reciente" };
 
 const PAGE_API = 4;   // must match API_VERSION in server.py
 let DS = "default";
@@ -168,7 +168,7 @@ async function renderHighlights(segment) {
   }));
   const k = d.kpis;
   const cells = [
-    ["lapse", "Pérdida real", fmtPct(k.lapse_rate, 1), `${fmtInt(k.lapsed)} de ${fmtInt(k.matured)} maduras`, true, k.lapse_rate, (v) => fmtPct(v, 1)],
+    ["lapse", "Pérdida (LAPSED)", fmtPct(k.lapse_rate, 1), `${fmtInt(k.lapsed)} de ${fmtInt(k.matured)} maduras`, true, k.lapse_rate, (v) => fmtPct(v, 1)],
     ["alarms", "Falsas alarmas del tablero", fmtInt(k.false_alarms), `de ${fmtInt(k.inactive_30d)} “inactivas” a 30 días`, false, k.false_alarms, fmtInt],
     ["unlinked", "Pagos que no se ligan solos", fmtPct(k.q2_not_auto_share, 1), `${fmtInt(k.q2_payments)} pagos · abr–jun`, false, k.q2_not_auto_share, (v) => fmtPct(v, 1)],
     ["hours", "Horas ligando a mano", fmtInt(k.manual_hours_month), "al mes · promedio abr–jun", false, k.manual_hours_month, fmtInt],
@@ -295,7 +295,7 @@ const STORY_SEGMENTS = [
   ["ACTIVE", "Siguen activas", "still_active", "var(--series-1)"],
   ["NOT_DUE", "Sin vencimientos", "not_due", "var(--series-3)"],
   ["INSUFFICIENT_DATA", "Clara no puede verlas", "insufficient_data", "var(--series-4)"],
-  ["LAPSED", "Pérdida real", "truly_lapsed", "var(--series-2)"],
+  ["LAPSED", "Pérdida (LAPSED)", "truly_lapsed", "var(--series-2)"],
 ];
 function renderInactivity(story) {
   const total = story.inactive_30d || 1, W = 1000, H = 58;
@@ -539,7 +539,7 @@ async function renderCompany(cid) {
     const introStory = (d.story || []).slice(0, 2).map((line) => `<p>${esc(line)}</p>`).join("");
     let html = `<section class="company-hero"><div><p class="eyebrow">FICHA DE CUENTA ${INTERVIEWS[cid] ? `<span>/</span> ENTREVISTA ${INTERVIEWS[cid]}` : ""}</p><div class="company-title-line"><h2>${esc(cid)}</h2>${stateCell(r.retention_state)}</div><p class="company-meta">${esc(CHANNEL_NAMES[profile.acquisition_channel] || profile.acquisition_channel || "Canal sin dato")} · ${esc(profile.industry || "Industria no reportada")} · equipo financiero ${esc(profile.finance_team_size == null ? "s/d" : profile.finance_team_size)}</p></div><div class="company-tell">${introStory}</div></section>`;
     html += `<section class="company-kpis">${metrics.map(([label,value,sub]) => `<div><span>${label}</span><strong>${value}</strong><small>${esc(sub)}</small></div>`).join("")}</section>`;
-    html += `<div class="company-columns"><div><article class="panel company-activity"><div class="panel-head"><div><p class="eyebrow">ACTIVIDAD</p><h2>Pagos y conciliación</h2></div><span>últimos 12 meses</span></div>${companyTrend(d.months)}</article><article class="panel rule-panel"><p class="eyebrow">POR QUÉ TIENE ESTE ESTADO</p><h2>La regla del Anexo 1</h2><ul class="rule-list">${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article></div><aside class="company-aside"><article class="panel profile-panel"><p class="eyebrow">CONTEXTO</p><h2>Perfil operativo</h2>${kv({ "Tamaño": profile.employee_band, "Oferta": profile.offer_code || "Sin oferta", "ERP": profile.erp_type, "Canal": CHANNEL_NAMES[profile.acquisition_channel] || profile.acquisition_channel })}</article><article class="panel risk-panel" id="company-risk"></article><article class="ai-panel"><div class="ai-orb" aria-hidden="true">✳</div><p class="eyebrow">COPILOTO DE CUENTA</p><h2>Entender esta historia</h2><p>Una explicación breve basada en las reglas, las métricas y la actividad de esta ficha.</p><textarea id="copilot-question" rows="2" maxlength="600" placeholder="Pregunta opcional sobre esta cuenta…"></textarea><button class="btn btn-dark" id="copilot-explain" type="button">Explicar esta ficha <span>↗</span></button><div id="copilot-answer" class="copilot-answer" aria-live="polite"></div><small id="copilot-status-note"></small></article></aside></div>`;
+    html += `<div class="company-columns"><div><article class="panel company-activity"><div class="panel-head"><div><p class="eyebrow">ACTIVIDAD</p><h2>Pagos y conciliación</h2></div><span>últimos 12 meses</span></div>${companyTrend(d.months)}</article><article class="panel rule-panel"><p class="eyebrow">POR QUÉ TIENE ESTE ESTADO</p><h2>Las reglas de estado</h2><ul class="rule-list">${(r.reasons || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></article></div><aside class="company-aside"><article class="panel profile-panel"><p class="eyebrow">CONTEXTO</p><h2>Perfil operativo</h2>${kv({ "Tamaño": profile.employee_band, "Oferta": profile.offer_code || "Sin oferta", "ERP": profile.erp_type, "Canal": CHANNEL_NAMES[profile.acquisition_channel] || profile.acquisition_channel })}</article><article class="panel risk-panel" id="company-risk"></article><article class="ai-panel"><div class="ai-orb" aria-hidden="true">✳</div><p class="eyebrow">COPILOTO DE CUENTA</p><h2>Entender esta historia</h2><p>Una explicación breve basada en las reglas, las métricas y la actividad de esta ficha.</p><textarea id="copilot-question" rows="2" maxlength="600" placeholder="Pregunta opcional sobre esta cuenta…"></textarea><button class="btn btn-dark" id="copilot-explain" type="button">Explicar esta ficha <span>↗</span></button><div id="copilot-answer" class="copilot-answer" aria-live="polite"></div><small id="copilot-status-note"></small></article></aside></div>`;
     html += `<details class="rule-detail"><summary>Ver el detalle mes a mes y cobertura de datos</summary><div class="detail-content"><div class="table-wrap">${table(d.months || [], ["month", "settled", "rejected", "settled_mxn", "not_auto_matched_pct", "obligations_due", "contribution_mxn"], { format: { settled_mxn: (v) => fmtMXN(v), contribution_mxn: (v) => fmtMXN(v), not_auto_matched_pct: (v) => fmtPct(v/100,1) } })}</div>${d.coverage && d.coverage.length ? `<h3>Periodos de cobertura</h3><div class="table-wrap">${table(d.coverage)}</div>` : ""}</div></details>`;
     html += `<div class="company-suggestions" id="sugg"><p class="loading-line">Cargando propuestas de conciliación…</p></div>`;
     out.innerHTML = html;
@@ -1093,7 +1093,7 @@ async function renderRehearsal() {
       const r = await api(`/api/whatif?${encodeURIComponent(sel.value)}=${encodeURIComponent(val.value)}`);
       const states = STATES.map((st) => ({ st, a: r.states_before[st] || 0, b: r.states_after[st] || 0 }));
       out.innerHTML = `<div class="whatif-headline"><strong>${fmtInt(r.n_moved)}</strong><span>${r.n_moved === 1 ? "compañía cambia" : "compañías cambian"} de estado</span></div>
-        <table class="data whatif-states"><thead><tr><th>Estado</th><th class="num">Anexo 1</th><th class="num">Con el cambio</th><th class="num">Diferencia</th></tr></thead><tbody>${states.map((x) => `<tr><td>${stateCell(x.st)}</td><td class="num">${fmtInt(x.a)}</td><td class="num">${fmtInt(x.b)}</td><td class="num ${x.b - x.a ? "delta" : "muted"}">${x.b - x.a > 0 ? "+" : ""}${x.b - x.a}</td></tr>`).join("")}</tbody></table>
+        <table class="data whatif-states"><thead><tr><th>Estado</th><th class="num">Valor actual</th><th class="num">Con el cambio</th><th class="num">Diferencia</th></tr></thead><tbody>${states.map((x) => `<tr><td>${stateCell(x.st)}</td><td class="num">${fmtInt(x.a)}</td><td class="num">${fmtInt(x.b)}</td><td class="num ${x.b - x.a ? "delta" : "muted"}">${x.b - x.a > 0 ? "+" : ""}${x.b - x.a}</td></tr>`).join("")}</tbody></table>
         ${Object.keys(r.column_changes).length ? `<p class="small">${Object.entries(r.column_changes).map(([k, n]) => `${esc(FIELD_LABELS[k] || k)}: cambia en ${fmtInt(n)} compañías`).join(" · ")}</p>` : ""}
         ${r.moved.length ? `<details open><summary>Quiénes y por qué (${fmtInt(Math.min(12, r.n_moved))} de ${fmtInt(r.n_moved)})</summary><div class="table-wrap">${table(r.moved.slice(0, 12), ["company_id", "from", "to", "why_after"], { rowClass: "clickable", cellClass: { why_after: "wrap" }, format: { from: (v) => stateCell(v), to: (v) => stateCell(v) } })}</div></details>` : '<p class="muted small">Con la data del caso, este corte no mueve a ninguna compañía.</p>'}
         <p class="eyebrow tw-sub">EL CAMBIO, EN UNA LÍNEA</p><pre class="code-line">${r.edit.map(esc).join("\n")}</pre>

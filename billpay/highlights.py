@@ -72,7 +72,9 @@ def _friction(ctx, seg):
     out = []
     buckets = (("<10%", lambda v: v < 0.10), ("10–20%", lambda v: 0.10 <= v <= 0.20),
                (">20%", lambda v: v > 0.20))
-    f90 = {c: ctx.first(c, 90) for c in ctx.matured if _in_seg(ctx, c, seg)}
+    # LAPSED only by the payment threshold (they paid since 1 May) have no known outcome yet.
+    f90 = {c: ctx.first(c, 90) for c in ctx.matured if _in_seg(ctx, c, seg)
+           and not ctx.lapsed_by_threshold(c)}
     for label, pred in buckets:
         cs = [c for c, f in f90.items() if f is not None and pred(f["not_auto"])]
         lap = sum(ctx.state(c) == "LAPSED" for c in cs)
@@ -87,28 +89,28 @@ def _inactive_split(ctx, seg):
             ("INSUFFICIENT_DATA", b.get("INSUFFICIENT_DATA", 0)), ("LAPSED", b.get("LAPSED", 0))]
 
 
-def _bimonthly_lapsed(ctx, seg):
-    """Matured LAPSED companies of the segment that paid exactly once since 1 May and only ever
-    on the bimonthly RCV/INFONAVIT schedule: LAPSED only because ACTIVE needs two payments."""
-    a_from, a_to = DEFAULT.active_from, DEFAULT.active_to
-    return sum(1 for c in ctx.matured if _in_seg(ctx, c, seg) and ctx.state(c) == "LAPSED"
-               and ctx.settled[c] and all(p["origin"] == "SCHEDULED" for p in ctx.settled[c])
-               and len({p["payment_id"] for p in ctx.settled[c]
-                        if a_from <= p["created_at"] <= a_to}) == 1)
-
-
 def _alarm_body(ctx, seg, L):
-    n = _bimonthly_lapsed(ctx, seg)
-    if DEFAULT.active_min_payments > 1 and not n:
-        return L("Sin pago en 30 días no siempre es abandono: unas no tenían nada que pagar y otras perdieron la conexión con el SAT.",
-                 "No payment in 30 days is not always churn: some had nothing due, some lost their SAT connection.")
-    if not n:
+    mature = [c for c in ctx.matured if _in_seg(ctx, c, seg)]
+    thr = [c for c in mature if ctx.lapsed_by_threshold(c)]
+    if DEFAULT.active_min_payments <= 1 or not mature:
         return L("Sin pago en 30 días no es abandono: unas pagan cada dos meses, otras no tenían nada que pagar y otras perdieron la conexión con el SAT.",
                  "No payment in 30 days is not churn: some pay every other month, some had nothing due, some lost their SAT connection.")
-    return L("Sin pago en 30 días no siempre es abandono: unas no tenían nada que pagar y otras perdieron la conexión con el SAT. "
-             "Ojo: ACTIVE ahora exige %d pagos desde el 1 de mayo, así que %d que pagan RCV/INFONAVIT cada dos meses cuentan como pérdida." % (DEFAULT.active_min_payments, n),
-             "No payment in 30 days is not always churn: some had nothing due, some lost their SAT connection. "
-             "Note: ACTIVE now needs %d payments since 1 May, so %d that pay RCV/INFONAVIT every other month count as lost." % (DEFAULT.active_min_payments, n))
+    recent = len(thr) - sum(1 for c in thr if c in set(_inactive(ctx, thr)))
+    bim = sum(1 for c in thr if all(p["origin"] == "SCHEDULED" for p in ctx.settled[c]))
+    exits = sum(1 for c in mature if ctx.exited(c))
+    base = L("Sin pago en 30 días no siempre es abandono: unas no tenían nada que pagar y otras perdieron la conexión con el SAT.",
+             "No payment in 30 days is not always churn: some had nothing due, some lost their SAT connection.")
+    if not thr:
+        return base
+    return base + " " + L(
+        "Con la regla de %d pagos, %d LAPSED sí pagaron desde el 1 de mayo (%d de ellas RCV/INFONAVIT cada dos meses%s); sin ellas, la pérdida es %s."
+        % (DEFAULT.active_min_payments, len(thr), bim,
+           "; %d pagaron en los últimos 30 días y no están en la barra" % recent if recent else "",
+           _pct(_div(exits, len(mature)), 1)),
+        "Under the %d-payment rule, %d LAPSED did pay since 1 May (%d of them RCV/INFONAVIT every other month%s); without them, the loss is %s."
+        % (DEFAULT.active_min_payments, len(thr), bim,
+           "; %d paid in the last 30 days and are not in the bar" % recent if recent else "",
+           _pct(_div(exits, len(mature)), 1)))
 
 
 def _pct(v, d=0):
@@ -149,13 +151,13 @@ def build(ds, seg="all", lang="es"):
         split = _inactive_split(ctx, seg)
         names = {"ACTIVE": L("Siguen activas", "Still active"), "NOT_DUE": L("Sin vencimientos", "Nothing due"),
                  "INSUFFICIENT_DATA": L("Clara no las ve", "Clara can't see them"),
-                 "LAPSED": L("Pérdida real", "Real loss")}
+                 "LAPSED": L("Pérdida (LAPSED)", "Lapsed")}
         return {
             "id": "alarm", "live": True, "tab": "review",
             "kicker": L("El tablero exagera", "The dashboard overstates it"),
             "value": _pct(k["lapse_rate"], 1),
-            "value_note": L("pérdida real · el tablero dice %s" % _pct(k["inactive_rate"], 1),
-                            "real loss · the dashboard says %s" % _pct(k["inactive_rate"], 1)),
+            "value_note": L("pérdida (LAPSED) · el tablero dice %s" % _pct(k["inactive_rate"], 1),
+                            "lapse (LAPSED) · the dashboard says %s" % _pct(k["inactive_rate"], 1)),
             "title": L("%d de %d “inactivas” no se fueron." % (k["false_alarms"], k["inactive_30d"]),
                        "%d of %d “inactive” companies did not leave." % (k["false_alarms"], k["inactive_30d"])),
             "body": _alarm_body(ctx, seg, L),
@@ -299,8 +301,12 @@ def build(ds, seg="all", lang="es"):
             "value_note": L("pago con fondos propios: %s antes de abril, %s después" % (_pct(V("price.own_funds_share_before_apr2026"), 1), _pct(V("price.own_funds_share_apr_jun2026"), 1)),
                             "own-funds payments: %s before April, %s after" % (_pct(V("price.own_funds_share_before_apr2026"), 1), _pct(V("price.own_funds_share_apr_jun2026"), 1))),
             "title": L("Cuando Fintech A dejó de cobrar, nadie se fue.", "When Fintech A went free, nobody left."),
-            "body": L("Si el precio del SPEI pesara, los pagos con fondos propios habrían caído desde abril. No cayeron, y las bajas no se juntan después de esa fecha.",
-                      "If the SPEI price mattered, own-funds payments would have dropped from April. They did not, and exits do not bunch after that date."),
+            "body": L("Si el precio del SPEI pesara, los pagos con fondos propios habrían caído desde abril. No cayeron, y las bajas no se juntan después de esa fecha%s."
+                      % (" (cuenta las que no pagan desde el 1 de mayo, no las LAPSED solo por la regla de %d pagos)" % DEFAULT.active_min_payments
+                         if DEFAULT.active_min_payments > 1 else ""),
+                      "If the SPEI price mattered, own-funds payments would have dropped from April. They did not, and exits do not bunch after that date%s."
+                      % (" (it counts those with no payment since 1 May, not those LAPSED only by the %d-payment rule)" % DEFAULT.active_min_payments
+                         if DEFAULT.active_min_payments > 1 else "")),
             "chart": {"type": "spark", "unit": "pct", "points": own},
         }
     s8 = _safe(_slide8, 8)

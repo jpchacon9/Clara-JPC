@@ -226,6 +226,10 @@ def _story(company, data, settled, obligations, ix, cfg) -> List[str]:
     byname = {m["month"]: m for m in months}
     state = data["review"]["retention_state"]
     act = company["activated_at"]
+    # Distinct settled payments in rule 2's window: a LAPSED company with any of them did not
+    # stop paying, it paid fewer times than rule 2 asks.
+    in_window = [p for p in settled if cfg.active_from <= p["created_at"] <= cfg.active_to]
+    n_window = len({p["payment_id"] for p in in_window})
 
     # 1. How it joined.
     channel = {"SALES": "Sales", "SELF_SERVE": "self-serve",
@@ -313,7 +317,7 @@ def _story(company, data, settled, obligations, ix, cfg) -> List[str]:
         how = {"ERP_SYNC": "its ERP reports them paid",
                "SUPPLIER_RECEIPT": "supplier receipts show another paying account",
                "MARKED_PAID_BY_USER": "the customer marks them paid by hand"}.get(top_src, "")
-        if state != "ACTIVE" and (sh["OUTSIDE"] or 0) >= 40:
+        if state != "ACTIVE" and not n_window and (sh["OUTSIDE"] or 0) >= 40:
             lines.append("-> Obligations keep arriving and are paid through another channel%s: "
                          "it went back to its bank, ERP or accountant rather than stopping paying."
                          % (" (%s)" % how if how else ""))
@@ -344,7 +348,7 @@ def _story(company, data, settled, obligations, ix, cfg) -> List[str]:
         if s1 is not None:
             txt += ", vs %d%% in Jan-Mar" % round(100 * s1)
         lines.append(txt + ").")
-    if last["days_before_now"] >= 45:
+    if last["days_before_now"] >= 45 and not n_window:
         tail_months = sorted({_month(p["created_at"]) for p in settled})[-3:]
         tail = [p for p in settled if _month(p["created_at"]) in tail_months]
         if len(tail) >= 3 and not_auto(tail) / len(tail) >= 0.20:
@@ -380,8 +384,16 @@ def _story(company, data, settled, obligations, ix, cfg) -> List[str]:
         "IMMATURE": "Too new to judge (activated on or after 8 Jan 2026).",
         "INSUFFICIENT_DATA": "Cannot be judged: Clara did not see all its obligations in Apr-Jun 2026.",
         "NOT_DUE": "Not lost: it had obligations due in fewer than two of Apr-Jun 2026.",
-        "LAPSED": "Lapsed: obligations were due in Apr-Jun 2026 and none was paid with BillPay.",
+        "LAPSED": "Lapsed: obligations were due in Apr-Jun 2026 and it made no settled payment "
+                  "since 1 May.",
     }
+    if state == "LAPSED" and n_window:
+        last_w = max(p["created_at"] for p in in_window)
+        concl["LAPSED"] = (
+            "Lapsed only under the %d-payment rule: %d settled payment since 1 May (last on %s%s), "
+            "so it has not stopped paying; under Annex 1 it would be ACTIVE." % (
+                max(1, cfg.active_min_payments), n_window, last_w.date(),
+                ", bimonthly RCV/INFONAVIT" if all(p["origin"] == "SCHEDULED" for p in settled) else ""))
     lines.append("State %s. %s" % (state, concl.get(state, "")))
     return lines
 

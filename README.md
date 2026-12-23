@@ -19,7 +19,8 @@ This repository answers Clara's **BillPay Mexico** product case in two parts:
    `company_review.csv`, the five columns of Annex 1. It is deterministic, has no AI in it,
    and runs offline on Python 3.9+ with nothing to install.
 2. **A decision app built on the same code.** It explains every number in the
-   [one-page memo](docs/memo.md), simulates the bet, warns Customer Success before the next
+   [one-page memo](docs/memo.md) (written under Annex 1's one-payment rule; the app runs the
+   two-payment rule and says where the two differ), simulates the bet, warns Customer Success before the next
    month-end close, and works a payment incident without AI.
 
 > [!NOTE]
@@ -45,7 +46,11 @@ NOT_DUE 97 · INSUFFICIENT_DATA 30.
 > 7 NOT_DUE); 53 of the 64 pay only the bimonthly RCV/INFONAVIT (paid mid-May, next due
 > mid-July, after the cut). `python3 -m billpay whatif --set active_min_payments=1` shows the
 > Annex 1 result (ACTIVE 540 · LAPSED 240 · NOT_DUE 90). The story, figures and memo below were
-> written under Annex 1's one-payment rule. Point `--data` at any folder with the eight files, including
+> written under Annex 1's one-payment rule.
+>
+> The churn analyses (friction, price, lost contribution, the risk model's labels) count as
+> exits only the LAPSED with **no** payment since 1 May (240, 26.7%): the 64 that paid once have
+> not stopped paying, so their outcome is unknown. The app says so wherever it shows them. Point `--data` at any folder with the eight files, including
 one the app has never seen.
 
 | Column | What it holds |
@@ -150,7 +155,7 @@ recomputes the KPI strip and the slides marked *live*, using the same rules as t
 <table>
   <tr>
     <td width="50%"><img src="docs/readme/screens/decision.jpg" alt="Decision simulator"><br><b>Decision.</b> Move the memo's assumptions and watch A + F and C on the same measure. A test checks that the defaults reproduce the memo exactly.</td>
-    <td width="50%"><img src="docs/readme/screens/risk.jpg" alt="Risk and alerts"><br><b>Risk and alerts.</b> A logistic regression trained on each company's first 30 days. AUC 0.90 on unseen companies; 109 alerts before the July close.</td>
+    <td width="50%"><img src="docs/readme/screens/risk.jpg" alt="Risk and alerts"><br><b>Risk and alerts.</b> A logistic regression trained on each company's first 30 days. AUC 0.89 on unseen companies (0.90 under Annex 1); 108 alerts before the July close.</td>
   </tr>
   <tr>
     <td width="50%"><img src="docs/readme/screens/incident.jpg" alt="Payment incident desk"><br><b>Incident.</b> Type a payment, bulk file, supplier, company or <code>PROV_A 2026-06-26</code>. You get what happened, who to tell first and what to do, all without AI.</td>

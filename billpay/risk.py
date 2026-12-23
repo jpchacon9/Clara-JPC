@@ -113,8 +113,11 @@ def _in_train(cid: str) -> bool:
 
 
 def labelled(ctx: Ctx) -> List[str]:
-    """Companies with a known outcome: matured and ACTIVE or LAPSED."""
-    return [c for c in ctx.ids if ctx.state(c) in ("ACTIVE", "LAPSED")]
+    """Companies with a known outcome: matured and ACTIVE or LAPSED. A company LAPSED only
+    because rule 2 asks for more than one payment (it did pay since 1 May, e.g. the bimonthly
+    RCV/INFONAVIT payers) has no known outcome yet and stays out of training and testing."""
+    return [c for c in ctx.ids if ctx.state(c) == "ACTIVE"
+            or (ctx.state(c) == "LAPSED" and not ctx.lapsed_by_threshold(c))]
 
 
 def scoreable(ctx: Ctx) -> List[str]:

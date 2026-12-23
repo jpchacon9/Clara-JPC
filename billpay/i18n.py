@@ -95,8 +95,8 @@ LITERALS = {
         "No se puede evaluar: Clara no vio todas sus obligaciones en abr-jun 2026.",
     "Not lost: it had obligations due in fewer than two of Apr-Jun 2026.":
         "No está perdida: tuvo obligaciones con vencimiento en menos de dos meses de abr-jun 2026.",
-    "Lapsed: obligations were due in Apr-Jun 2026 and none was paid with BillPay.":
-        "Perdida: tuvo obligaciones con vencimiento en abr-jun 2026 y ninguna se pagó con BillPay.",
+    "Lapsed: obligations were due in Apr-Jun 2026 and it made no settled payment since 1 May.":
+        "Perdida: tuvo obligaciones con vencimiento en abr-jun 2026 y no liquidó ningún pago desde el 1 de mayo.",
     # at-risk actions
     "Move to the UUID bulk template (BULK_FILE_V2)":
         "Migrar a la plantilla de pago masivo con UUID (BULK_FILE_V2)",
@@ -122,8 +122,8 @@ LITERALS = {
         "La 'mitad inactiva' del tablero en su mayoría no está perdida",
     "The month-5 drop is the end of the FIN0_120 offer":
         "La caída del mes 5 es el fin de la oferta FIN0_120",
-    "Offer companies lapse 2.5x more and lost money while free":
-        "Las compañías con oferta abandonan 2.5x más y perdieron dinero mientras fue gratis",
+    "The dashboard's 'half inactive' overstates churn":
+        "La 'mitad inactiva' del tablero exagera la pérdida",
     "Mid-size companies that pay one by one leave":
         "Las compañías medianas que pagan uno por uno se van",
     "Unlinked payments come from bulk files without UUID, worst on Provider A":
@@ -419,6 +419,13 @@ _RAW_RULES = [
     (r"rule 5: lapsed; last settled payment (.+)", _rule_5),
 
     # ---- company.py: story
+    (r"Lapsed only under the (\d+)-payment rule: (\d+) settled payment since 1 May \(last on (\S+?)"
+     r"(, bimonthly RCV/INFONAVIT)?\), so it has not stopped paying; under Annex 1 it would be "
+     r"ACTIVE\.",
+     lambda m: "Perdida solo por la regla de %s pagos: %s pago liquidado desde el 1 de mayo (el "
+               "último, el %s%s), así que no ha dejado de pagar; con el Anexo 1 sería ACTIVE." % (
+                   m.group(1), m.group(2), m.group(3),
+                   ", RCV/INFONAVIT bimestral" if m.group(4) else "")),
     (r"Joined (\S+|\(no activation date\)) through (.+?)"
      r"(?: with the entry offer (\S+) \((\d+)% financing for (\d+) days, ended (\S+)\))?\.", _joined),
     (r"Usage (fell|held|grew) after the offer ended on (\S+): %s settled payments a month during "
@@ -498,14 +505,21 @@ _RAW_RULES = [
      "{3} pagaron desde el 1 de mayo ({4} de ellas solo RCV/INFONAVIT bimestral), {5} no tenían "
      "nada por vencer y {6} perdieron su conexión con el SAT o el ERP."),
     (r"Really lapsed: %s \(%s\)\." % (_X, _X), "Perdidas de verdad: {1} ({2})."),
-    (r"Most of the dashboard's 'half inactive' is lost under the (\d+)-payment rule",
-     "Con la regla de {1} pagos, la mayor parte de la 'mitad inactiva' del tablero sí está perdida"),
-    (r"ACTIVE now needs %s settled payments since 1 May: %s companies that paid once are not "
-     r"ACTIVE; %s of them are LAPSED, %s of those on the bimonthly RCV/INFONAVIT schedule\."
-     % ((_X,) * 4),
-     "ACTIVE ahora exige {1} pagos liquidados desde el 1 de mayo: {2} compañías que pagaron una "
-     "sola vez no quedan ACTIVE; {3} de ellas son LAPSED, {4} de esas con el calendario "
-     "bimestral de RCV/INFONAVIT."),
+    (r"Offer companies lapse ([\d.]+)x more and lost money while free",
+     "Las compañías con oferta abandonan {1}x más y perdieron dinero mientras fue gratis"),
+    (r"%s of %s companies older than six months had no payment in the last 30 days: %s are "
+     r"ACTIVE \(%s or more payments since 1 May\), %s had nothing due, %s lost their SAT/ERP "
+     r"connection and %s are LAPSED\." % ((_X,) * 7),
+     "{1} de {2} compañías con más de seis meses no tuvieron pagos en los últimos 30 días: {3} "
+     "están ACTIVE ({4} o más pagos desde el 1 de mayo), {5} no tenían nada por vencer, {6} "
+     "perdieron su conexión con el SAT o el ERP y {7} están LAPSED."),
+    (r"%s LAPSED in all \(%s\), %s of them paid once in the last 30 days\." % ((_X,) * 3),
+     "{1} LAPSED en total ({2}); {3} de ellas pagaron una vez en los últimos 30 días."),
+    (r"%s LAPSED in all \(%s\)\." % ((_X,) * 2), "{1} LAPSED en total ({2})."),
+    (r"%s of them paid since 1 May, fewer than %s times \(%s on the bimonthly RCV/INFONAVIT "
+     r"schedule\); without them, %s left \(%s\)\." % ((_X,) * 5),
+     "{1} de ellas pagaron desde el 1 de mayo, menos de {2} veces ({3} con el calendario "
+     "bimestral de RCV/INFONAVIT); sin ellas, se fueron {4} ({5})."),
     (r"Offer companies fall from %s%% paying in period 4 to %s%% in period 5 \(offer ends day "
      r"120\)\." % (_X, _X),
      "Las compañías con oferta caen de {1}% con pagos en el periodo 4 a {2}% en el periodo 5 "

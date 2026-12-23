@@ -185,6 +185,11 @@ class Ctx:
         for m in ds.monthly_economics:
             self.econ[m["company_id"]][m["month"]] = m
         self.matured = [c for c in self.ids if self.R[c].retention_state != "IMMATURE"]
+        # Distinct settled payments created in rule 2's window (1 May - 5 Jul 2026).
+        self.paid_in_window = {
+            c: len({p["payment_id"] for p in self.settled[c]
+                    if DEFAULT.active_from <= p["created_at"] <= DEFAULT.active_to})
+            for c in self.ids}
 
     def _link_class(self, p):
         al = self.alloc.get(p["payment_id"], [])
@@ -217,6 +222,16 @@ class Ctx:
 
     def lapsed(self, c):
         return self.state(c) == "LAPSED"
+
+    def lapsed_by_threshold(self, c):
+        """LAPSED only because rule 2 asks for more than one payment: it did pay since 1 May
+        (fewer times than required). Its outcome is not a known exit, so the churn analyses
+        (friction, price, lost contribution, risk labels) leave it out."""
+        return self.state(c) == "LAPSED" and self.paid_in_window[c] > 0
+
+    def exited(self, c):
+        """LAPSED with no settled payment since 1 May: the exits under Annex 1's definition."""
+        return self.state(c) == "LAPSED" and self.paid_in_window[c] == 0
 
     def last_payment(self, c):
         ps = self.settled[c]
@@ -377,9 +392,7 @@ def _section_dashboard(ctx: Ctx, o: Out):
 
     # Rule 2 asks for a minimum number of settled payments since 1 May (config.active_min_payments).
     # With two, a company that paid exactly once is not ACTIVE: say who they are.
-    a_from, a_to = DEFAULT.active_from, DEFAULT.active_to
-    once = [c for c in mat if ctx.state(c) != "ACTIVE"
-            and len({p["payment_id"] for p in ctx.settled[c] if a_from <= p["created_at"] <= a_to}) == 1]
+    once = [c for c in mat if ctx.state(c) != "ACTIVE" and ctx.paid_in_window[c] == 1]
     o.put("rule2.min_payments", DEFAULT.active_min_payments,
           "settled payments since 1 May that rule 2 asks for (Annex 1: 1)")
     o.put("rule2.paid_once_not_active", len(once),
@@ -403,6 +416,18 @@ def _section_dashboard(ctx: Ctx, o: Out):
         o.put("states.%s" % s, allst.get(s, 0), "companies with retention_state %s (rules 1-5)" % s)
     o.put("states.lapse_rate_matured", _div(allst.get("LAPSED", 0), len(mat)),
           "LAPSED / matured companies: the real lapse rate", "share")
+    by_threshold = [c for c in mat if ctx.lapsed_by_threshold(c)]
+    exits = [c for c in mat if ctx.exited(c)]
+    o.put("states.lapsed_by_threshold", len(by_threshold),
+          "LAPSED companies that paid since 1 May, fewer times than rule 2 asks "
+          "(0 under Annex 1's one-payment rule)")
+    o.put("states.lapsed_by_threshold_scheduled_only",
+          sum(1 for c in by_threshold if all(p["origin"] == "SCHEDULED" for p in ctx.settled[c])),
+          "of those, companies that only pay the bimonthly RCV/INFONAVIT (every payment SCHEDULED)")
+    o.put("states.exits", len(exits),
+          "LAPSED companies with no settled payment since 1 May: the exits the churn analyses use")
+    o.put("states.exit_rate_matured", _div(len(exits), len(mat)),
+          "states.exits / matured companies", "share")
 
     ins = [c for c in ctx.ids if ctx.state(c) == "INSUFFICIENT_DATA"]
     bad = [x for c in ins for x in ctx.ix.coverage.get(c, []) if x["status"] != "COMPLETE"]
@@ -1036,7 +1061,7 @@ def _section_mid(ctx: Ctx, o: Out):
 # ---------------------------------------------------------------- 5. price
 
 def _section_price(ctx: Ctx, o: Out):
-    lap = [c for c in ctx.matured if ctx.lapsed(c)]
+    lap = [c for c in ctx.matured if ctx.exited(c)]   # paid-once-since-May are not exits
     tab = defaultdict(Counter)
     for c in lap:
         if ctx.last_payment(c):
@@ -1046,9 +1071,9 @@ def _section_price(ctx: Ctx, o: Out):
         tot = sum(tab[s].values())
         late = sum(v for k, v in tab[s].items() if k >= "2026-04")
         o.put("price.%s.lapsed_last_paid_from_apr2026" % s, late,
-              "LAPSED %s companies whose last settled payment is in April 2026 or later "
-              "(Fintech A free SPEI from April 2026)" % s)
-        o.put("price.%s.lapsed_total" % s, tot, "LAPSED %s companies" % s)
+              "exited (LAPSED, no payment since 1 May) %s companies whose last settled payment is "
+              "in April 2026 or later (Fintech A free SPEI from April 2026)" % s)
+        o.put("price.%s.lapsed_total" % s, tot, "exited (LAPSED, no payment since 1 May) %s companies" % s)
         o.put("price.%s.lapsed_last_paid_2025" % s,
               sum(v for k, v in tab[s].items() if k <= "2025-12"),
               "LAPSED %s companies whose last settled payment was in 2025" % s)
@@ -1197,7 +1222,7 @@ def _section_value(ctx: Ctx, o: Out):
     # lost to LAPSED: pre-lapse run rate
     lost = {}
     for s in ("mid", "small", "offer"):
-        cs = [c for c in mat if ctx.seg(c) == s and ctx.lapsed(c)]
+        cs = [c for c in mat if ctx.seg(c) == s and ctx.exited(c)]   # still paying: not lost
         rr_actual, rr_list = [], []
         for c in cs:
             if not ctx.last_payment(c):
@@ -1221,7 +1246,7 @@ def _section_value(ctx: Ctx, o: Out):
                    "pre_lapse_monthly_rr_mean_list_price": _r(_mean(rr_list), 0),
                    "annual_lost_list_price": _r(12 * sum(rr_list), 0)}
         o.put("lost.%s.annual" % s, lost[s]["annual_lost_actual"],
-              "12 x sum over LAPSED %s companies of their mean monthly contribution from activation "
+              "12 x sum over exited (LAPSED, no payment since 1 May) %s companies of their mean monthly contribution from activation "
               "month to last-payment month (pre-lapse run rate)" % s, "MXN/year")
         o.put("lost.%s.monthly_rr_mean" % s, lost[s]["pre_lapse_monthly_rr_mean"],
               "mean pre-lapse monthly run rate of LAPSED %s companies" % s, "MXN")
@@ -1293,7 +1318,7 @@ def _section_investment(ctx: Ctx, o: Out):
     offer_after_pm = V("offer.contribution_per_company_month_after") or 0
     forgone_pc = V("offer.forgone_fee_per_company") or 1
     incr_share = V("offer.incremental_share_of_takers") or 0
-    lapsed_total = V("states.LAPSED") or 0
+    lapsed_total = V("states.exits") or 0
     lost_rr = _div((V("lost.mid.annual_list_price") or 0) + (V("lost.small.annual_list_price") or 0)
                    + (V("lost.offer.annual_list_price") or 0), 12.0 * lapsed_total) or 0
     desk_gap = max(0.0, (V("mid.erp.DESKTOP_ERP.lapse_rate") or 0) - (V("seg.mid.lapse_rate") or 0)) * 2
@@ -1783,24 +1808,36 @@ def _findings(o: Out) -> List[dict]:
     def add(title, number, detail):
         F.append({"title": title, "number": number, "detail": detail})
 
-    mostly_lost = 2 * (V("dashboard.inactive_by_state.LAPSED") or 0) > (V("dashboard.inactive_30d") or 0)
-    add("Most of the dashboard's 'half inactive' is lost under the %s-payment rule"
-        % V("rule2.min_payments") if mostly_lost
-        else "The dashboard's 'half inactive' is mostly not lost",
-        "%s of %s" % (V("states.LAPSED"), V("dashboard.matured_companies")),
-        "%s of %s companies older than six months had no payment in the last 30 days, but %s paid "
-        "since 1 May (%s of them only bimonthly RCV/INFONAVIT), %s had nothing due and %s lost their "
-        "SAT/ERP connection. Really lapsed: %s (%s)." % (
-            V("dashboard.inactive_30d"), V("dashboard.matured_companies"),
-            V("dashboard.inactive_by_state.ACTIVE"), V("dashboard.inactive_active_scheduled_only"),
-            V("dashboard.inactive_by_state.NOT_DUE"), V("dashboard.inactive_by_state.INSUFFICIENT_DATA"),
-            V("states.LAPSED"), _pct(V("states.lapse_rate_matured")))
-        + ("" if not V("rule2.paid_once_not_active") else
-           " ACTIVE now needs %s settled payments since 1 May: %s companies that paid once are "
-           "not ACTIVE; %s of them are LAPSED, %s of those on the bimonthly RCV/INFONAVIT "
-           "schedule." % (
-               V("rule2.min_payments"), V("rule2.paid_once_not_active"), V("rule2.paid_once_lapsed"),
-               V("rule2.paid_once_lapsed_scheduled_only"))))
+    if (V("rule2.min_payments") or 1) <= 1:   # Annex 1's rule: the finding as the memo tells it
+        add("The dashboard's 'half inactive' is mostly not lost",
+            "%s of %s" % (V("states.LAPSED"), V("dashboard.matured_companies")),
+            "%s of %s companies older than six months had no payment in the last 30 days, but %s paid "
+            "since 1 May (%s of them only bimonthly RCV/INFONAVIT), %s had nothing due and %s lost their "
+            "SAT/ERP connection. Really lapsed: %s (%s)." % (
+                V("dashboard.inactive_30d"), V("dashboard.matured_companies"),
+                V("dashboard.inactive_by_state.ACTIVE"), V("dashboard.inactive_active_scheduled_only"),
+                V("dashboard.inactive_by_state.NOT_DUE"), V("dashboard.inactive_by_state.INSUFFICIENT_DATA"),
+                V("states.LAPSED"), _pct(V("states.lapse_rate_matured"))))
+    else:
+        # Every count below adds up: the dashboard's inactive split, plus the LAPSED that paid
+        # once in the last 30 days, gives all LAPSED; minus those that paid since 1 May gives exits.
+        extra = V("dashboard.lapsed_paid_last_30d") or 0
+        add("The dashboard's 'half inactive' overstates churn",
+            "%s of %s" % (V("states.LAPSED"), V("dashboard.matured_companies")),
+            "%s of %s companies older than six months had no payment in the last 30 days: %s are "
+            "ACTIVE (%s or more payments since 1 May), %s had nothing due, %s lost their SAT/ERP "
+            "connection and %s are LAPSED. %s LAPSED in all (%s)%s. %s of them paid since 1 May, "
+            "fewer than %s times (%s on the bimonthly RCV/INFONAVIT schedule); without them, %s "
+            "left (%s)." % (
+                V("dashboard.inactive_30d"), V("dashboard.matured_companies"),
+                V("dashboard.inactive_by_state.ACTIVE"), V("rule2.min_payments"),
+                V("dashboard.inactive_by_state.NOT_DUE"), V("dashboard.inactive_by_state.INSUFFICIENT_DATA"),
+                V("dashboard.inactive_by_state.LAPSED"),
+                V("states.LAPSED"), _pct(V("states.lapse_rate_matured")),
+                ", %s of them paid once in the last 30 days" % extra if extra else "",
+                V("states.lapsed_by_threshold"), V("rule2.min_payments"),
+                V("states.lapsed_by_threshold_scheduled_only"),
+                V("states.exits"), _pct(V("states.exit_rate_matured"))))
     add("The month-5 drop is the end of the FIN0_120 offer",
         "%s%% -> %s%%" % (V("curves.offer.30d.p4"), V("curves.offer.30d.p5")),
         "Offer companies fall from %s%% paying in period 4 to %s%% in period 5 (offer ends day 120). "
@@ -1808,7 +1845,8 @@ def _findings(o: Out) -> List[dict]:
         "bimonthly payers and disappears with a 60-day window." % (
             V("curves.offer.30d.p4"), V("curves.offer.30d.p5"), V("curves.no_offer.30d.p4"),
             V("curves.no_offer.30d.p5"), V("curves.no_offer_30d.odd_minus_even_p7plus") or 0))
-    add("Offer companies lapse 2.5x more and lost money while free",
+    ratio = _div(V("offer.lapse_rate"), V("no_offer.lapse_rate"))
+    add("Offer companies lapse %.1fx more and lost money while free" % (ratio or 0),
         "%s vs %s" % (_pct(V("offer.lapse_rate"), 0), _pct(V("no_offer.lapse_rate"), 0)),
         "%s of the %s LAPSED came with the offer; one-person finance teams in the offer lapse %s. "
         "Contribution %s during the offer months, %s after. Finance's figures reproduce: %s free "

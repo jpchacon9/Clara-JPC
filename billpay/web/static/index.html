@@ -127,7 +127,7 @@
         <article class="panel curve-panel"><div class="panel-head"><div><p class="eyebrow">RETENCIÓN POR COHORTE</p><h2>La caída coincide con el fin de la oferta</h2></div><label class="chart-select">VER<select id="curve-mode" aria-label="Vista de la curva"><option value="offer">Con oferta vs. sin oferta</option><option value="window">Ventana de 30 vs. 60 días</option><option value="dashboard">Definición del tablero</option></select></label></div>
           <p class="muted" id="curve-note"></p><div id="curve"></div>
         </article>
-        <article class="panel state-panel"><div class="panel-head"><div><p class="eyebrow">COMPOSICIÓN</p><h2 id="portfolio-title">Las 1,200 compañías</h2></div></div><div id="state-bar"></div><p class="state-explainer">Los estados se calculan con las reglas del Anexo 1. Sin modelo ni predicción.</p></article>
+        <article class="panel state-panel"><div class="panel-head"><div><p class="eyebrow">COMPOSICIÓN</p><h2 id="portfolio-title">Las 1,200 compañías</h2></div></div><div id="state-bar"></div><p class="state-explainer">Los estados se calculan con las reglas del Anexo 1, con un cambio: ACTIVE exige 2 pagos liquidados desde el 1 de mayo (el Anexo 1 y el memo piden 1). Sin modelo ni predicción.</p></article>
       </div>
       <details class="evidence-drawer"><summary>Ver las señales, cifras y límites que respaldan la decisión</summary><article class="findings-panel"><div class="findings-heading"><p class="eyebrow">EVIDENCIA DEL PAQUETE</p><h2>La fricción aparece<br>antes de la baja.</h2></div><div id="findings" class="findings-list"></div></article></details>
     </section>
@@ -195,7 +195,7 @@
     <section id="tab-rehearsal" class="tab" role="tabpanel" tabindex="0" aria-label="Ensayo de la sesión" hidden>
       <div class="page-title"><p class="eyebrow">SESIÓN EN VIVO <span>/</span> ENSAYO</p><h1>Ensayar antes de que lo pidan.</h1><p>Mover un corte de <code>config.py</code> y ver quién cambia de estado, y correr la app sobre un paquete que nunca vio.</p></div>
       <div class="rehearsal-grid">
-        <article class="panel" id="whatif-panel"><p class="eyebrow">CAMBIO EN VIVO</p><h2>Mover un corte</h2><p class="muted small">No toca el archivo: compara el review con el corte del Anexo 1 y con el nuevo.</p><form id="whatif-form" class="whatif-form"></form><div id="whatif-out"></div></article>
+        <article class="panel" id="whatif-panel"><p class="eyebrow">CAMBIO EN VIVO</p><h2>Mover un corte</h2><p class="muted small">No toca el archivo: compara el review con el corte vigente y con el nuevo.</p><form id="whatif-form" class="whatif-form"></form><div id="whatif-out"></div></article>
         <article class="panel" id="synth-panel"><p class="eyebrow">DATA QUE NO HABÍA VISTO</p><h2>Paquete nuevo en un clic</h2><p class="muted small">Toma 60% de las compañías, les cambia todos los ids, revuelve filas y columnas, agrega una columna desconocida y escribe con BOM y fin de línea de Windows. Cada compañía debe salir con las mismas cinco columnas.</p><div class="synth-controls"><label>Semilla <input id="synth-seed" type="number" min="0" max="9999" value="7"></label><button class="btn btn-dark" id="synth-run" type="button">Generar y revisar</button></div><div id="synth-out"></div></article>
       </div>
     </section>
